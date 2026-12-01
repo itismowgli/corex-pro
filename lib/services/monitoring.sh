@@ -727,7 +727,7 @@ scrape_configs:
     # retaining no history at all, because a corrupt WAL segment stopped
     # checkpointing and the WAL then exceeded the size retention budget by
     # itself. A monitoring system that does not monitor itself cannot report
-    # its own failure. See CLAUDE.md gotcha #55.
+    # its own failure. See docs/gotchas.md #55.
     static_configs:
       - targets: ["localhost:9090"]
 PEOF

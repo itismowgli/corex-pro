@@ -424,7 +424,7 @@ _repair_body() {
     done
     [ -z "$offenders" ] || {
         echo "images on moving major tags:$offenders"
-        echo "Pin the major and bump it deliberately (CLAUDE.md gotcha #19)."
+        echo "Pin the major and bump it deliberately (docs/gotchas.md #19)."
         false
     }
 }

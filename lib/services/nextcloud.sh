@@ -408,7 +408,7 @@ ${ffmpeg_mounts}
   # through Traefik or the tunnel would be a pointless round trip.
   whiteboard:
     # Pinned, not :release. Moving tags carry major upgrades in on a routine
-    # A routine CoreX update. See CLAUDE.md gotcha #19.
+    # A routine CoreX update. See docs/gotchas.md #19.
     image: ghcr.io/nextcloud-releases/whiteboard:v2.1.2
     container_name: nextcloud-whiteboard
     restart: unless-stopped

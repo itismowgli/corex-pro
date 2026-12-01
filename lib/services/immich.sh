@@ -51,7 +51,7 @@ services:
     # 3.1.0 on a routine update, and 3.x dropped the pgvecto.rs extension the
     # database provided, so every start failed with "No vector extension
     # found" and the photo library was down. Bump this deliberately, checking
-    # the release notes for database requirements. See CLAUDE.md gotcha #19.
+    # the release notes for database requirements. See docs/gotchas.md #19.
     image: ghcr.io/immich-app/immich-server:v3.3.5
     container_name: immich-server
     restart: unless-stopped

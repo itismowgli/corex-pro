@@ -18,7 +18,7 @@
 #   containers CoreX did not deploy (e.g. Coolify apps, which carry no resource
 #   limits) are shed before any CoreX service, because they are the usual cause.
 #
-# See CLAUDE.md gotcha #17.
+# See docs/gotchas.md #17.
 
 # ── Thresholds (degrees C). Overridable in /etc/corex/thermal.conf ───────────
 

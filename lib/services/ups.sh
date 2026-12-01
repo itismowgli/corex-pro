@@ -11,7 +11,7 @@
 #     shutdown discards everything in the page cache; with dirty_ratio at 10%
 #     of RAM that is still hundreds of MB of un-flushed database writes.
 #     MariaDB (Nextcloud) and PostgreSQL (Immich) can both be corrupted by it.
-#   - See CLAUDE.md gotcha #16 for why unclean shutdowns leave no evidence.
+#   - See docs/gotchas.md #16 for why unclean shutdowns leave no evidence.
 
 # ── Metadata ──────────────────────────────────────────────────────────────────
 SERVICE_NAME="ups"

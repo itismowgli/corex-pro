@@ -13,7 +13,7 @@
 #   It also does not record that the shutdown was unclean, so the next person
 #   to look has no idea what happened.
 #
-# See CLAUDE.md gotcha #16 and #17.
+# See docs/gotchas.md #16 and #17.
 
 
 # shellcheck source=lib/common.sh

@@ -149,7 +149,7 @@ stalwart_destroy() {
 # Traefik had a different container IP and the LAN path kept working.
 #
 # The durable fix is Stalwart's own proxy settings, which need a configured
-# store (see stalwart_credentials and CLAUDE.md gotcha #23). Until then this
+# store (see stalwart_credentials and docs/gotchas.md #23). Until then this
 # at least makes the condition visible instead of silent.
 _stalwart_proxy_banned() {
     container_running "stalwart" || return 1
@@ -225,7 +225,7 @@ stalwart_repair() {
     if _stalwart_proxy_banned; then
         log_warning "Stalwart had banned a reverse proxy IP — cleared by this restart"
         log_warning "  It will recur until proxyTrustedNetworks / useXForwarded are set"
-        log_warning "  in Stalwart's own settings (see CLAUDE.md gotcha #23)"
+        log_warning "  in Stalwart's own settings (see docs/gotchas.md #23)"
     fi
     if _stalwart_bootstrap_mode; then
         log_warning "Stalwart is in bootstrap mode — initial setup is not finished"

@@ -698,7 +698,7 @@ services:
       # and Cal.com then resolves every profile inside an organization named
       # cal that does not exist. /username answers 404 saying the username
       # is still available, while the account is right there in the
-      # database. See CLAUDE.md gotcha #34.
+      # database. See docs/gotchas.md #34.
       # Node's process timezone stays UTC, which is what upstream sets and
       # what the schema assumes. Every user picks their own timezone in the
       # app, and the booking pages convert for the visitor, so setting this to

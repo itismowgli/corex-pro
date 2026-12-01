@@ -2,7 +2,7 @@
 # Unit tests for the thermal guardian.
 #
 # SERVICE_CATEGORY became load-bearing when lib/thermal.sh started deriving
-# shed order from it (CLAUDE.md gotcha #17). A typo in a service module's
+# shed order from it (docs/gotchas.md #17). A typo in a service module's
 # category now means that service is shed at the wrong time — or never — so
 # these tests guard the contract rather than the shell plumbing.
 

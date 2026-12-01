@@ -97,7 +97,7 @@ EXPOSE 8080
 
 # nobody, not root. The dashboard reaches privileged actions through the agent
 # socket, whose group membership is the actual boundary; see lib/agent.sh and
-# CLAUDE.md gotcha #30.
+# docs/gotchas.md #30.
 USER nobody
 
 ENTRYPOINT ["/app/corex-dashboard"]
