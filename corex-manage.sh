@@ -2402,6 +2402,7 @@ cmd_network_check() {
         ["n8n"]="n8n"
         ["calcom"]="cal"
         ["keeper"]="keeper"
+        ["itsaplan"]="plan"
         ["stalwart"]="mail"
         ["ai"]="ai"
         ["uptime-kuma"]="status"

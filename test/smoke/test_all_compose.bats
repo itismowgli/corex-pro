@@ -523,6 +523,74 @@ calcom_prepare() {
     [ "$status" -eq 0 ]
 }
 
+# ─── It's a Plan ──────────────────────────────────────────────────────────────
+
+itsaplan_prepare() {
+    source_service "itsaplan"
+    itsaplan_dirs
+    _itsaplan_secrets
+    _itsaplan_write_compose
+}
+
+@test "itsaplan: compose is generated and parses" {
+    itsaplan_prepare
+    _assert_yaml "${DOCKER_ROOT}/itsaplan/docker-compose.yml"
+    assert_valid_compose "itsaplan"
+}
+
+@test "itsaplan: the api is served under /api on the web's host, prefix stripped" {
+    itsaplan_prepare
+    assert_compose_contains "itsaplan" 'Host(`plan.test.example.com`) && PathPrefix(`/api`)'
+    assert_compose_contains "itsaplan" "stripprefix.prefixes=/api"
+    assert_compose_contains "itsaplan" 'API_URL: "https://plan.test.example.com/api"'
+    assert_compose_contains "itsaplan" 'APP_URL: "https://plan.test.example.com"'
+}
+
+@test "itsaplan: every app image is pinned to a full version" {
+    itsaplan_prepare
+    run grep -E 'image: ghcr\.io/croffasia/itsaplan-[a-z]+:' "${DOCKER_ROOT}/itsaplan/docker-compose.yml"
+    [ "${#lines[@]}" -eq 5 ]
+    run grep -E 'image: ghcr\.io/croffasia/itsaplan-[a-z]+:[0-9]+\.[0-9]+\.[0-9]+$' "${DOCKER_ROOT}/itsaplan/docker-compose.yml"
+    [ "${#lines[@]}" -eq 5 ]
+}
+
+@test "itsaplan: telemetry is off and the client ip comes from cloudflare" {
+    itsaplan_prepare
+    assert_compose_contains "itsaplan" 'TELEMETRY_DISABLED: "1"'
+    assert_compose_contains "itsaplan" "CLIENT_IP_HEADER: cf-connecting-ip"
+}
+
+@test "itsaplan: nothing is published to the host" {
+    itsaplan_prepare
+    run grep -E '^\s+ports:' "${DOCKER_ROOT}/itsaplan/docker-compose.yml"
+    [ "$status" -ne 0 ]
+}
+
+@test "itsaplan: secrets and compose are not world readable" {
+    itsaplan_prepare
+    run stat -c '%a' "${DOCKER_ROOT}/itsaplan/.secrets.env"
+    [ "$output" = "600" ]
+    run stat -c '%a' "${DOCKER_ROOT}/itsaplan/docker-compose.yml"
+    [ "$output" = "600" ]
+}
+
+@test "itsaplan: secrets survive a second run" {
+    itsaplan_prepare
+    local before
+    before=$(cat "${DOCKER_ROOT}/itsaplan/.secrets.env")
+    _itsaplan_secrets
+    [ "$before" = "$(cat "${DOCKER_ROOT}/itsaplan/.secrets.env")" ]
+}
+
+@test "itsaplan: refuses to mint new keys for an existing database" {
+    source_service "itsaplan"
+    itsaplan_dirs
+    touch "${DATA_ROOT}/itsaplan-db/PG_VERSION"
+    run _itsaplan_secrets
+    [ "$status" -ne 0 ]
+    [ ! -e "${DOCKER_ROOT}/itsaplan/.secrets.env" ]
+}
+
 # ─── Dashboard ────────────────────────────────────────────────────────────────
 #
 # These call _dashboard_write_compose rather than dashboard_deploy, which

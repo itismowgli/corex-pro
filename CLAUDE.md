@@ -30,11 +30,11 @@ learning nginx, SSL, Docker networking, or Linux hardening.
 - No live server required for testing (Docker-in-Docker + bats)
 
 **Current version:** v3.58.2
-**Current service modules:** 21 (Traefik, AdGuard, Portainer, Nextcloud,
+**Current service modules:** 22 (Traefik, AdGuard, Portainer, Nextcloud,
 Immich, Vaultwarden, Stalwart Mail, Coolify, n8n, Cal.com, Time Machine,
 Uptime Kuma + Grafana + Prometheus (monitoring), Ollama + OpenWebUI +
 Browserless (ai), CrowdSec, Cloudflared, Dashboard, UPS, Authelia, Keeper,
-Jellyfin, and the internal Sablier wake controller)
+Jellyfin, It's a Plan, and the internal Sablier wake controller)
 
 Note the count is service *modules* in `lib/services/`, not containers, a
 single module can deploy several containers (`monitoring` and `ai` each deploy
@@ -334,6 +334,12 @@ Cal.com         <- depends on calcom-db (PostgreSQL 16) + calcom-helper, which
                    built; needs a domain, and an SMTP relay to send anything
 Keeper          <- standalone bundle with web, API, cron, worker, MCP,
                    PostgreSQL and Redis; needs a domain
+It's a Plan     <- depends on itsaplan-db (PostgreSQL 17) + itsaplan-files
+                   (RustFS); a one-shot migrate container runs before the app
+                   starts. Needs a domain. Its api is routed by path (/api,
+                   prefix stripped) on plan.DOMAIN, so a per-container tunnel
+                   entry would bypass that routing; it needs the wildcard to
+                   Traefik (gotcha #27)
 Coolify         <- standalone; MANUAL install only (port conflict)
 
 Uptime Kuma     <- standalone
@@ -374,6 +380,9 @@ Sablier         <- internal wake controller; needs the Docker socket and the
 | Cal.com (web) | YES | YES | - | - |
 | calcom-db, calcom-helper | - | YES | - | - |
 | Keeper | YES | - | - | - |
+| itsaplan-api, -worker, -bot | YES | YES | - | - |
+| itsaplan-web | YES | - | - | - |
+| itsaplan-db, itsaplan-files | - | YES | - | - |
 | Jellyfin | YES | - | - | - |
 | Stalwart | YES | - | - | - |
 | Uptime Kuma | YES | - | YES | - |

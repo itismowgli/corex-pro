@@ -126,6 +126,7 @@ more than one container: `monitoring`, `ai` and `calcom` each start three.
 | `n8n` | Workflow automation with several hundred integrations | Zapier |
 | `calcom` | Booking links with availability rules and calendar sync | Calendly |
 | `keeper` | Sync personal, work, Nextcloud and other CalDAV calendars | manual calendar copying |
+| `itsaplan` | Projects, issues, cycles and roadmaps, with AI agents that can take issues | Linear, Jira |
 | `coolify` | Deploy apps from Git, installed manually, routed by address | Heroku, Vercel |
 | `timemachine` | Time Machine target over SMB for Macs | Time Capsule |
 | `monitoring` | Uptime Kuma, Grafana, and Prometheus | Datadog |
@@ -161,6 +162,7 @@ only works if a Traefik Host rule declares it. The rules live in
 | `n8n` | `https://n8n.DOMAIN` | Let's Encrypt |
 | `calcom` | `https://cal.DOMAIN` | Let's Encrypt |
 | `keeper` | `https://keeper.DOMAIN` | Let's Encrypt |
+| `itsaplan` | `https://plan.DOMAIN`, with its api at `/api` | Let's Encrypt |
 | `ai` | `https://ai.DOMAIN` | Let's Encrypt |
 | `monitoring` | `https://grafana.DOMAIN` and `https://status.DOMAIN` | Let's Encrypt |
 | `portainer` | `https://portainer.DOMAIN` | Let's Encrypt |
@@ -1036,6 +1038,30 @@ sudo sh -c 'umask 077; docker exec keeper su postgres -c "pg_dump -d keeper" \
 
 The dump holds the calendar accounts' OAuth tokens, which is why it is
 written readable by root only.
+
+### itsaplan
+
+[It's a Plan](https://github.com/croffasia/itsaplan) is project planning and
+issue tracking in the style of Linear. Install it with
+`sudo bash corex-manage.sh add itsaplan` and open `https://plan.DOMAIN`.
+
+The first account registered becomes the instance admin, so register straight
+away and then set registration to invite only or closed under Authentication
+in the admin settings. Mail for invites and password resets is configured
+there too, under Integrations.
+
+It runs six containers: Postgres and a RustFS store for attachments, both on
+`backend-net` only, then the api, a background worker, a Telegram bot and the
+web app. The api answers under `/api` on the same hostname, so it needs no
+second hostname and its session cookie stays on `plan.DOMAIN`. Upstream sends
+a daily usage report by default, and CoreX turns it off.
+
+The version is pinned. Upstream migrates the database on most releases and
+dumps it first into `/mnt/corex-data/service-data/itsaplan-predumps`. The
+nightly backup dumps it as well, as `itsaplan-db`. Keep
+`/mnt/corex-data/docker-configs/itsaplan/.secrets.env` with your backups: it
+holds the encryption key, and stored integration credentials cannot be read
+without it.
 
 ### ups
 

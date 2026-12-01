@@ -9,6 +9,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 ## [Unreleased]
 
 ### Added
+- **It's a Plan, for projects and issue tracking.** `corex manage add itsaplan`
+  deploys it at `plan.DOMAIN`, pinned to 1.13.0. The api answers under `/api`
+  on the same hostname, its database and attachment store sit on
+  `backend-net` only, the nightly backup dumps its database, and the upstream
+  daily usage report is turned off.
 - **A restart that powers off and wakes on the clock alarm.** A reboot after
   a clean shutdown left one machine with a blank screen for seven hours;
   switching it off and on brought it straight back. `corex manage power
