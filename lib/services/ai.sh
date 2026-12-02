@@ -71,7 +71,10 @@ services:
     image: ollama/ollama:latest
     container_name: ollama
     restart: unless-stopped
-    ports: ["11434:11434"]
+    # Loopback only. Ollama has no login and a published port bypasses UFW, so
+    # an open binding answers the whole LAN. Open WebUI and other containers
+    # reach it by name over the Docker network.
+    ports: ["127.0.0.1:11434:11434"]
     environment:
       # Release model RAM after idle time; the next request reloads it.
       OLLAMA_KEEP_ALIVE: "2m"

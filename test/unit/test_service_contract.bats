@@ -618,7 +618,7 @@ _repair_body() {
         while IFS= read -r line; do
             [[ -z "$line" ]] && continue
             offenders+="${base}: ${line}"$'\n'
-        done < <(grep -oE 'ports: \[?"(0\.0\.0\.0:)?(9090|8080):[0-9]+"' "$f" || true)
+        done < <(grep -oE 'ports: \[?"(0\.0\.0\.0:)?(9090|8080|11434):[0-9]+"' "$f" || true)
     done
     if [[ -n "${offenders//[[:space:]]/}" ]]; then
         echo "Bind these to 127.0.0.1, they have no login:"

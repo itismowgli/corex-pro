@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ## [Unreleased]
 
+### Fixed
+- **Ollama no longer answers the whole network.** The AI module published
+  port 11434 on every interface. Ollama has no login, and a published port
+  bypasses the firewall, so anyone on the LAN could run models, pull new ones
+  and delete the installed ones. It now listens on the server itself only.
+  Open WebUI reaches it by container name and is unaffected. Run
+  `corex manage repair ai` on an existing install.
+
 ### Added
 - **It's a Plan, for projects and issue tracking.** `corex manage add itsaplan`
   deploys it at `plan.DOMAIN`, pinned to 1.13.0. The api answers under `/api`
