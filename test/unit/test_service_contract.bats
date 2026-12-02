@@ -1991,3 +1991,12 @@ YAMLEOF
     echo "$line" | grep -q 'x1b' \
         || { echo "the summary is stored without stripping escape codes"; false; }
 }
+
+@test "ai creates its own network and fails when the stack does not start" {
+    local f="${REPO_ROOT}/lib/services/ai.sh"
+    grep -q 'docker network create ai-net' "$f"
+    # The failure branch has to return, not just warn, or deploy goes on to
+    # mark the service installed.
+    run grep -A1 'up -d \\$' "$f"
+    echo "$output" | grep -q 'return 1' || { echo "a failed start only warns"; false; }
+}

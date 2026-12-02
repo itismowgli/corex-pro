@@ -16,6 +16,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
   Open WebUI reaches it by container name and is unaffected. Run
   `corex manage repair ai` on an existing install.
 
+- **Installing the AI stack no longer reports success when it did not start.**
+  It needs the `ai-net` network, which a box that once removed the stack no
+  longer has, and compose refused to start while the command still said "ai
+  added successfully". The module now creates the network and fails when the
+  stack does not come up.
+
 ### Added
 - **It's a Plan, for projects and issue tracking.** `corex manage add itsaplan`
   deploys it at `plan.DOMAIN`, pinned to 1.13.0. The api answers under `/api`

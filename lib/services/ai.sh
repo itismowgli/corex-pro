@@ -169,8 +169,15 @@ networks:
   proxy-net: { external: true }
 DCEOF
 
+    # ai-net is created here as well as by the installer: a box that once
+    # removed the AI stack no longer has it, and compose then refuses to start
+    # with "declared as external, but could not be found".
+    docker network create ai-net 2>/dev/null || true
+
+    # A stack that did not start is a failed deploy. Marking it installed and
+    # printing success hid exactly this on a box without ai-net.
     docker compose -f "${dir}/docker-compose.yml" up -d \
-        || log_warning "AI stack may not have fully started — check: docker ps"
+        || { log_warning "AI stack did not start; not marking it installed. Check: docker ps"; return 1; }
 
     # Pull a lightweight model in background
     log_info "Pulling llama3.2:3b model in background (this may take a few minutes)..."
