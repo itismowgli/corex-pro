@@ -3082,3 +3082,18 @@ The setup command for the rescue entry had its own fault the same day.
 prints the path it was given, so "is there a rescue partition" answered with
 a name on a box that had none, and setup skipped the partitioning. Test for
 a block device, never for a non-empty answer.
+
+### 90. Record what you are about to stop, not what you saw stop
+
+The thermal guardian stopped a container, looked once, and wrote it to the
+restore list only if it had gone. Under load `docker stop` outlasts the
+client's timeout: the look finds the container running, the daemon stops it a
+moment later, and `restart: unless-stopped` honours that for good. It happened
+to `nextcloud-cron`, was fixed by judging the container's state rather than the
+exit code, and happened again to `itsaplan-api`, because one look is still one
+moment. The web page kept loading while its API was down.
+
+`shed()` now writes the name first and stops second. `docker start` on a
+running container does nothing, so a surplus entry is free and a missing one is
+an outage. The general form: when an action can finish after you stop watching,
+write down the intent before acting.

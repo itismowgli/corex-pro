@@ -368,26 +368,20 @@ shed() {
     local c stopped=0
     for c in "$@"; do
         [[ -z "$c" ]] && continue
-        grep -qxF "$c" "$SHED_LIST" 2>/dev/null && continue
+        # Recorded before the stop is issued. Judging afterwards lost any
+        # container whose stop finished late: under load the client times out,
+        # the one look finds it still running, and the daemon stops it a moment
+        # later. It was then on no list and restart=unless-stopped kept it down
+        # (nextcloud-cron, then itsaplan-api). docker start on a container that
+        # is still running does nothing, so an extra entry costs nothing.
+        grep -qxF "$c" "$SHED_LIST" 2>/dev/null || echo "$c" >> "$SHED_LIST"
 
         timeout 45 docker stop --time 25 "$c" >/dev/null 2>&1 || true
 
-        # Judge by the container's actual state, not by whether the client
-        # call returned in time. `docker stop --time 25` waits 25s for SIGTERM
-        # then sends SIGKILL, so under load the whole thing can exceed the 45s
-        # timeout: that kills the client while the daemon stops the container
-        # anyway. Recording only on client success therefore left containers
-        # stopped and unlisted, and an unlisted container is never restored.
-        #
-        # Observed on nextcloud-cron: exit code 137, absent from the shed list,
-        # and down indefinitely afterwards because restart=unless-stopped
-        # honours the stop. Nextcloud's background jobs were silently not
-        # running.
         if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -qxF "$c"; then
-            echo "$c" >> "$SHED_LIST"
             stopped=$((stopped+1))
         else
-            say "SHED: ${c} would not stop, leaving it running"
+            say "SHED: ${c} has not stopped yet; it is listed, so it is restored if it does"
         fi
     done
     (( stopped > 0 )) && say "SHED ($reason): stopped $stopped container(s)"

@@ -41,7 +41,9 @@ ai_dirs() {
 
 ai_firewall() {
     local lan_subnet="${SERVER_IP%.*}.0/24"
-    ufw allow from "$lan_subnet" to any port 11434 proto tcp comment 'Ollama LLM (LAN only)' 2>/dev/null || true
+    # Ollama listens on loopback. The rule an earlier install added is removed,
+    # because a rule with nothing listening behind it only reads as exposure.
+    ufw delete allow from "$lan_subnet" to any port 11434 proto tcp 2>/dev/null || true
     ufw allow from "$lan_subnet" to any port 3003 proto tcp comment 'Open WebUI (LAN only)'  2>/dev/null || true
 }
 
@@ -216,7 +218,7 @@ ai_repair() {
 
 ai_credentials() {
     echo "Open WebUI (AI Chat): https://ai.${DOMAIN} (create admin on first visit)"
-    echo "  Ollama API: http://${SERVER_IP}:11434"
+    echo "  Ollama API: http://127.0.0.1:11434 (on the server only; containers use http://ollama:11434)"
     echo "  Browserless: http://${SERVER_IP}:3005"
     echo "  WebUI Secret: ${WEBUI_SECRET_KEY}"
     echo "  Browserless Token: ${BROWSERLESS_TOKEN:-set separately}"

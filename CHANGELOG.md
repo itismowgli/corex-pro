@@ -8,24 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ## [Unreleased]
 
-### Fixed
-- **A bulk photo upload no longer overheats the machine into shutting services
-  down.** The Nextcloud app container had no CPU limit, so uploading several
-  hundred photos used every core to make previews, and the thermal guardian
-  stopped sixteen services. The container is now limited to four CPUs. Run
-  `corex manage repair nextcloud` on an existing install.
-- **Ollama no longer answers the whole network.** The AI module published
-  port 11434 on every interface. Ollama has no login, and a published port
-  bypasses the firewall, so anyone on the LAN could run models, pull new ones
-  and delete the installed ones. It now listens on the server itself only.
-  Open WebUI reaches it by container name and is unaffected. Run
-  `corex manage repair ai` on an existing install.
+---
 
-- **Installing the AI stack no longer reports success when it did not start.**
-  It needs the `ai-net` network, which a box that once removed the stack no
-  longer has, and compose refused to start while the command still said "ai
-  added successfully". The module now creates the network and fails when the
-  stack does not come up.
+## [v3.59.0] - 2026-12-03
 
 ### Added
 - **It's a Plan, for projects and issue tracking.** `corex manage add itsaplan`
@@ -64,8 +49,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 - **Every suite runs on Linux for each push.** `.github/workflows/ci.yml` runs
   the syntax check, unit, Python and smoke tests, builds the dashboard image
   and drives the login end to end.
+- **The machine restarts itself when its system disk stops answering.** On
+  2026-10-27 the NVMe holding the root filesystem stopped completing requests.
+  The volume above it held 22 in flight while the disk reported none, every
+  process that touched it waited forever, and the load average passed 110 on
+  an idle box. The hardware watchdog never fired, because systemd pets it from
+  memory, and the journal recorded nothing, because it is on that disk. It
+  took a power button to recover. `corex-io-guard` is one process locked into
+  memory that reads only sysfs. When requests sit in flight with none
+  completing for two minutes, it tells Telegram and reboots through
+  `/proc/sysrq-trigger`. It never acts in the first ten minutes after boot.
+  The System tab has an Automatic restart card that shows each watched disk,
+  every time it acted, and its settings, which change after a step-up
+  confirmation. `corex manage io-guard` does the same from SSH, and
+  `corex manage self-heal` installs it.
 
 ### Fixed
+- **A container the thermal guardian stopped late is restored.** Under load a
+  stop could finish after the guardian had looked, so the container was on no
+  list and stayed down. It is now recorded before the stop is issued.
+- **The AI module no longer says Ollama answers on the server's address.** The
+  credentials summary and the port table name loopback, and the firewall rule
+  for 11434 is removed.
+- **A bulk photo upload no longer overheats the machine into shutting services
+  down.** The Nextcloud app container had no CPU limit, so uploading several
+  hundred photos used every core to make previews, and the thermal guardian
+  stopped sixteen services. The container is now limited to four CPUs. Run
+  `corex manage repair nextcloud` on an existing install.
+- **Ollama no longer answers the whole network.** The AI module published
+  port 11434 on every interface. Ollama has no login, and a published port
+  bypasses the firewall, so anyone on the LAN could run models, pull new ones
+  and delete the installed ones. It now listens on the server itself only.
+  Open WebUI reaches it by container name and is unaffected. Run
+  `corex manage repair ai` on an existing install.
+- **Installing the AI stack no longer reports success when it did not start.**
+  It needs the `ai-net` network, which a box that once removed the stack no
+  longer has, and compose refused to start while the command still said "ai
+  added successfully". The module now creates the network and fails when the
+  stack does not come up.
 - **The disk guard could lose the record of what it did.** It wrote its
   action seconds before resetting the machine and left the line in memory,
   so on 2026-11-17 the log held NUL bytes where the action should have been
@@ -103,9 +124,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
   reboots instead.
 - **The CrowdSec firewall bouncer starts.** CrowdSec 1.8 removed
   `cscli bouncers add --force`, so on the `:latest` image no key was made and
-  the package's own config pointed the bouncer at 127.0.0.1:8080, which is
+  the package's own config pointed the bouncer at port 8080 on loopback, which is
   Traefik. It exited on a 404 at every start. The key is now deleted and
   added.
+- **AdGuard no longer depends on one resolver that blocks nothing.** Its
+  default upstream, Quad9's dns10 address, does no malware blocking and no
+  DNSSEC, and on a live box it failed about 130 lookups in four days. Repair
+  replaces that default, and only that default, with Quad9 and Cloudflare's
+  malware-blocking resolvers asked in parallel, adds their unfiltered public resolvers as
+  fallbacks for when both are unreachable, and turns on optimistic caching.
+- **Phones trying DNS over TLS no longer wait for a timeout.** Android's
+  automatic Private DNS and some Apple devices try port 853 on the network's
+  resolver first. The firewall dropped it, so each one waited before falling
+  back to port 53; it is now refused, which answers at once.
+- **n8n stops reporting usage to an address AdGuard blocks.**
+  `N8N_DIAGNOSTICS_ENABLED=false`. With it on, the log carried an
+  `ECONNREFUSED` for port 443 on the unspecified address every few minutes, 96 lines in four days.
 
 ### Security
 - **SSH accepts keys only, once an administrator has one.** CoreX wrote
@@ -126,37 +160,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 - Image pins: Immich v3.3.5, Uptime Kuma 2.5.9, Portainer 2.45.3, and the
   Nextcloud whiteboard v2.1.2, which matches the whiteboard app Nextcloud had
   already moved to 2.1.0.
-
-### Added
-- **The machine restarts itself when its system disk stops answering.** On
-  2026-10-27 the NVMe holding the root filesystem stopped completing requests.
-  The volume above it held 22 in flight while the disk reported none, every
-  process that touched it waited forever, and the load average passed 110 on
-  an idle box. The hardware watchdog never fired, because systemd pets it from
-  memory, and the journal recorded nothing, because it is on that disk. It
-  took a power button to recover. `corex-io-guard` is one process locked into
-  memory that reads only sysfs. When requests sit in flight with none
-  completing for two minutes, it tells Telegram and reboots through
-  `/proc/sysrq-trigger`. It never acts in the first ten minutes after boot.
-  The System tab has an Automatic restart card that shows each watched disk,
-  every time it acted, and its settings, which change after a step-up
-  confirmation. `corex manage io-guard` does the same from SSH, and
-  `corex manage self-heal` installs it.
-
-### Fixed
-- **AdGuard no longer depends on one resolver that blocks nothing.** Its
-  default upstream, Quad9's dns10 address, does no malware blocking and no
-  DNSSEC, and on a live box it failed about 130 lookups in four days. Repair
-  replaces that default, and only that default, with Quad9 and Cloudflare's
-  malware-blocking resolvers asked in parallel, adds 9.9.9.9 and 1.1.1.1 as
-  fallbacks for when both are unreachable, and turns on optimistic caching.
-- **Phones trying DNS over TLS no longer wait for a timeout.** Android's
-  automatic Private DNS and some Apple devices try port 853 on the network's
-  resolver first. The firewall dropped it, so each one waited before falling
-  back to port 53; it is now refused, which answers at once.
-- **n8n stops reporting usage to an address AdGuard blocks.**
-  `N8N_DIAGNOSTICS_ENABLED=false`. With it on, the log carried an
-  `ECONNREFUSED 0.0.0.0:443` every few minutes, 96 lines in four days.
 
 ---
 

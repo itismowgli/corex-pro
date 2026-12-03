@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://img.shields.io/badge/CoreX_Pro-v3.58.2-blue?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/CoreX_Pro-v3.59.0-blue?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Ubuntu-24.04_LTS-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Ubuntu">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
 </div>
@@ -439,6 +439,9 @@ CoreX for.
 | Containers | `nextcloud`, `nextcloud-db` (MariaDB), `nextcloud-redis`, `nextcloud-cron`, `nextcloud-whiteboard` |
 | Data | `service-data/nextcloud-html/` for files, `nextcloud-db/` for the database |
 | Needs | a domain |
+
+The app container is limited to four CPUs. Without a limit, uploading a few
+hundred photos makes previews on every core and can overheat a small machine.
 
 Create the admin account on first visit. Then install the desktop or mobile
 client and point it at your domain.
@@ -958,6 +961,9 @@ Nothing leaves the machine.
 | Containers | `ollama`, `open-webui`, `browserless` |
 | Data | `service-data/ollama/` for models, `open-webui/` for chat history |
 | Needs | a domain, and real hardware |
+
+Ollama has no login, so it listens on the server itself only. Open WebUI and
+other containers reach it as `http://ollama:11434`.
 
 Create an account in Open WebUI, then pull a model before it can answer
 anything:
@@ -2372,7 +2378,7 @@ sudo docker logs traefik 2>&1 | grep -i acme
 | 53 | AdGuard DNS | LAN |
 | 8080 | Traefik dashboard | loopback only |
 | 445, 137-139 | Time Machine over SMB | LAN |
-| 11434 | Ollama | LAN |
+| 11434 | Ollama | loopback only |
 | 25, 587, 465, 143, 993 | Stalwart mail | see the email section |
 
 Everything else reaches you through Traefik on 443.
@@ -2431,7 +2437,11 @@ fail it.
 
 ## Version history
 
-The current release is v3.58.2. Recent versions added the PHP2Shell fix for
+The current release is v3.59.0. Recent versions added It's a Plan for projects
+and issues, a restart that powers off and wakes on the clock alarm, a heartbeat
+to an outside service, a rescue boot entry, a disk guard that power cycles,
+fixes for an Ollama port open to the LAN and for photo uploads that overheated
+the machine, the PHP2Shell fix for
 Nextcloud, a guard against the Ryzen low-load freeze, updates that stay inside
 a thermal budget and finish after a crash, a security audit with a targeted
 repair, a hardware watchdog that can actually fire, a per-device DNS rate

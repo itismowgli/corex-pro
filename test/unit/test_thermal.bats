@@ -330,31 +330,28 @@ _generated() {
     echo "$body" | grep -A 2 'disabled by the operator' | grep -qv 'remaining+='
 }
 
-@test "a container is recorded as shed based on its state, not the client exit" {
-    # `docker stop --time 25` waits for SIGTERM then sends SIGKILL, so under
-    # load the call can exceed the 45s timeout: that kills the client while
-    # the daemon stops the container anyway. Recording only on client success
-    # left containers stopped and unlisted, and an unlisted container is never
-    # restored. nextcloud-cron sat at exit 137, absent from the list, with
-    # Nextcloud's background jobs silently not running.
-    local out="${BATS_TEST_TMPDIR:-/tmp}/guard-shed.sh"
-    _generated TGEOF "$THERMAL_LIB" > "$out"
-    local body
-    body=$(awk '/^shed\(\)/,/^}/' "$out")
+@test "a container whose stop finishes late is still on the restore list" {
+    # `docker stop --time 25` can outlast its 45s timeout under load, and the
+    # daemon finishes the job afterwards. A container recorded only once seen
+    # stopped was then on no list and never restored: nextcloud-cron, and later
+    # itsaplan-api, which stayed down with the web page still loading.
+    local guard="$BATS_TEST_TMPDIR/guard.sh" body
+    _generated TGEOF "$THERMAL_LIB" > "$guard"
+    body=$(awk '/^shed\(\) \{/,/^\}/' "$guard")
     [ -n "$body" ]
-    # The stop must not gate the recording.
-    # printf into grep, not `bash -c "echo '$body'"`. Wrapping the body in
-    # single quotes inside a double-quoted string breaks the moment the body
-    # contains a single quote, which it does: the function being checked holds
-    # '{{.State.StartedAt}}'. The command then fails to parse, $output is a
-    # shell error rather than a count, and the test reports the code as broken
-    # when the code is fine.
-    local n
-    n=$(printf '%s\n' "$body" | grep -c 'if timeout 45 docker stop' || true)
-    [ "$n" = "0" ]
-    # Recording is decided by whether it is still running.
-    echo "$body" | grep -q "docker ps --format '{{.Names}}'"
-    echo "$body" | grep -q 'would not stop'
+    SHED_LIST="$BATS_TEST_TMPDIR/shed.list"
+    : > "$SHED_LIST"
+    # The stop times out and the container is still running when looked at.
+    timeout() { return 124; }
+    docker() { echo slowpoke; }
+    say() { :; }
+    eval "$body"
+    shed test slowpoke || true
+    run cat "$SHED_LIST"
+    [ "$output" = "slowpoke" ] || { echo "not recorded: '$output'"; false; }
+    # A second pass must not list it twice.
+    shed test slowpoke || true
+    [ "$(grep -c . "$SHED_LIST")" = "1" ]
 }
 
 # ─── The rung below shedding ─────────────────────────────────────────────────

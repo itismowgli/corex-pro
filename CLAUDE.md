@@ -29,7 +29,7 @@ learning nginx, SSL, Docker networking, or Linux hardening.
 - Re-run on existing server = health-check + repair broken services only
 - No live server required for testing (Docker-in-Docker + bats)
 
-**Current version:** v3.58.2
+**Current version:** v3.59.0
 **Current service modules:** 22 (Traefik, AdGuard, Portainer, Nextcloud,
 Immich, Vaultwarden, Stalwart Mail, Coolify, n8n, Cal.com, Time Machine,
 Uptime Kuma + Grafana + Prometheus (monitoring), Ollama + OpenWebUI +
@@ -656,6 +656,7 @@ changing the area it covers. Code comments and tests cite them by number.
 - #87 A disk that stops answering leaves PID 1 alive, so nothing on the box recovers
 - #88 A recovery proved on a healthy disk is not proved
 - #89 A reboot is a warm reset, and this hardware does not come back from one
+- #90 Record what you are about to stop, not what you saw stop
 
 ---
 
