@@ -9,6 +9,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 ## [Unreleased]
 
 ### Fixed
+- **A bulk photo upload no longer overheats the machine into shutting services
+  down.** The Nextcloud app container had no CPU limit, so uploading several
+  hundred photos used every core to make previews, and the thermal guardian
+  stopped sixteen services. The container is now limited to four CPUs. Run
+  `corex manage repair nextcloud` on an existing install.
 - **Ollama no longer answers the whole network.** The AI module published
   port 11434 on every interface. Ollama has no login, and a published port
   bypasses the firewall, so anyone on the LAN could run models, pull new ones

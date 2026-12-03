@@ -347,6 +347,14 @@ ${ffmpeg_mounts}
     # Both: Traefik and the whiteboard backend reach it on proxy-net, and
     # it reaches MariaDB and Redis on backend-net.
     networks: [proxy-net, backend-net]
+    # A bulk photo upload makes a preview per file. Unlimited, that took all
+    # 16 threads from 66C to 95C in three minutes and the thermal guardian
+    # stopped half the box. No memory limit: the peak is not measured, and a
+    # low one would kill uploads (gotcha #76).
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.nextcloud.rule=Host(\`nextcloud.${DOMAIN}\`)"

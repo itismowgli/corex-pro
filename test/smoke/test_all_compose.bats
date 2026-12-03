@@ -591,6 +591,19 @@ itsaplan_prepare() {
     [ ! -e "${DOCKER_ROOT}/itsaplan/.secrets.env" ]
 }
 
+@test "nextcloud: the app container has a cpu limit, so an upload cannot take every core" {
+    source_service "nextcloud"
+    nextcloud_dirs
+    _nextcloud_write_compose
+    run python3 - "${DOCKER_ROOT}/nextcloud/docker-compose.yml" <<'PYEOF'
+import re, sys
+s = open(sys.argv[1]).read()
+app = re.search(r"\n  app:\n(.*?)\n  cron:", s, re.S).group(1)
+assert 'cpus: "4.0"' in app, "nextcloud app has no cpu limit"
+PYEOF
+    [ "$status" -eq 0 ]
+}
+
 # ─── Dashboard ────────────────────────────────────────────────────────────────
 #
 # These call _dashboard_write_compose rather than dashboard_deploy, which
