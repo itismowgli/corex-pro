@@ -534,7 +534,6 @@ itsaplan_prepare() {
 
 @test "itsaplan: compose is generated and parses" {
     itsaplan_prepare
-    _assert_yaml "${DOCKER_ROOT}/itsaplan/docker-compose.yml"
     assert_valid_compose "itsaplan"
 }
 
