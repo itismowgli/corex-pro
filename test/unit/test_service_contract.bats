@@ -2000,3 +2000,21 @@ YAMLEOF
     run grep -A1 'up -d \\$' "$f"
     echo "$output" | grep -q 'return 1' || { echo "a failed start only warns"; false; }
 }
+
+@test "ai is healthy with Open WebUI switched off, and not without Ollama" {
+    # Disabling a component on purpose is a choice, not a fault. Requiring every
+    # container reported the module UNHEALTHY for as long as it stayed off.
+    source "${REPO_ROOT}/lib/services/ai.sh"
+    local running="ollama"
+    container_running() { [[ " $running " == *" $1 "* ]]; }
+    container_exists() { [[ " $running ollama " == *" $1 "* ]]; }
+    state_component_is_enabled() { [[ "$2" != "open-webui" ]]; }
+    [ "$(ai_status)" = "HEALTHY" ]
+    # Switched on but stopped is a fault.
+    state_component_is_enabled() { return 0; }
+    [ "$(ai_status)" = "UNHEALTHY" ]
+    # Ollama itself down is a fault whatever else is off.
+    state_component_is_enabled() { [[ "$2" != "open-webui" ]]; }
+    running=""
+    [ "$(ai_status)" = "UNHEALTHY" ] || [ "$(ai_status)" = "MISSING" ]
+}

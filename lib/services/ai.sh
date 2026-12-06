@@ -198,9 +198,18 @@ ai_destroy() {
 }
 
 ai_status() {
-    if container_running "ollama" && container_running "open-webui"; then echo "HEALTHY"
-    elif container_exists "ollama"; then echo "UNHEALTHY"
-    else echo "MISSING"; fi
+    # Judge only the components meant to be running. Open WebUI and Browserless
+    # can be switched off on their own (`disable ai:open-webui`), and requiring
+    # them reported the module UNHEALTHY forever for a choice, the same fault
+    # monitoring_status already guards against.
+    local c
+    for c in ollama open-webui; do
+        if [[ "$c" != ollama ]] && declare -f state_component_is_enabled >/dev/null 2>&1; then
+            state_component_is_enabled ai "$c" || continue
+        fi
+        container_running "$c" || { container_exists "ollama" && echo "UNHEALTHY" || echo "MISSING"; return 0; }
+    done
+    echo "HEALTHY"
 }
 
 ai_repair() {

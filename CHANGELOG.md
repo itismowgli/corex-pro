@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ## [Unreleased]
 
+### Fixed
+- **`doctor` no longer reports the AI stack unhealthy when Open WebUI is switched
+  off.** The status check required every container. It now judges only the
+  components meant to be running, the way the monitoring module does.
+
 ---
 
 ## [v3.59.0] - 2026-12-03
