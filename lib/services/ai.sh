@@ -47,6 +47,19 @@ ai_firewall() {
     ufw allow from "$lan_subnet" to any port 3003 proto tcp comment 'Open WebUI (LAN only)'  2>/dev/null || true
 }
 
+# The components meant to be running. Compose starts every service in the file
+# unless it is told which, so a deploy or repair brought Open WebUI and
+# Browserless back after they had been switched off on purpose.
+_ai_enabled_services() {
+    local c
+    for c in ollama open-webui browserless; do
+        if [[ "$c" != ollama ]] && declare -f state_component_is_enabled >/dev/null 2>&1; then
+            state_component_is_enabled ai "$c" || continue
+        fi
+        echo "$c"
+    done
+}
+
 ai_deploy() {
     ai_dirs
     local dir="${DOCKER_ROOT}/ai"
@@ -183,13 +196,16 @@ DCEOF
 
     # A stack that did not start is a failed deploy. Marking it installed and
     # printing success hid exactly this on a box without ai-net.
-    docker compose -f "${dir}/docker-compose.yml" up -d \
+    docker compose -f "${dir}/docker-compose.yml" up -d $(_ai_enabled_services) \
         || { log_warning "AI stack did not start; not marking it installed. Check: docker ps"; return 1; }
 
-    # Pull a lightweight model in background
-    log_info "Pulling llama3.2:3b model in background (this may take a few minutes)..."
-    sleep 5
-    (docker exec ollama ollama pull llama3.2:3b 2>/dev/null || true) &
+    # Pull a lightweight model in background, once. Every repair used to start
+    # a two gigabyte download, including on a box that already had its model.
+    if ! docker exec ollama ollama list 2>/dev/null | tail -n +2 | grep -q .; then
+        log_info "Pulling llama3.2:3b model in background (this may take a few minutes)..."
+        sleep 5
+        (docker exec ollama ollama pull llama3.2:3b 2>/dev/null || true) &
+    fi
 
     state_service_installed "ai"
     log_success "AI Stack deployed (Ollama:11434, WebUI:3003, Browserless:3005)"
@@ -227,7 +243,7 @@ ai_repair() {
     ai_deploy
     local dir="${DOCKER_ROOT}/ai"
     [[ -f "${dir}/docker-compose.yml" ]] && \
-        docker compose -f "${dir}/docker-compose.yml" up -d --force-recreate
+        docker compose -f "${dir}/docker-compose.yml" up -d --force-recreate $(_ai_enabled_services)
 }
 
 ai_credentials() {

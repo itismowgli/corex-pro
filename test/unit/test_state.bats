@@ -164,3 +164,24 @@ teardown() {
     # Output should be empty (or only whitespace)
     [[ -z "$(echo "$output" | tr -d '[:space:]')" ]]
 }
+
+@test "a service removed and added again is enabled" {
+    # state_service_removed stores installed:false, enabled:false. Carrying that
+    # enabled flag into the next install left the service switched off for good:
+    # the thermal guardian never restored it and updates skipped it.
+    state_init
+    state_service_installed "ai"
+    state_service_removed "ai"
+    state_service_installed "ai"
+    run jq -r '.services.ai.enabled' "$COREX_STATE_FILE"
+    [ "$output" = "true" ]
+}
+
+@test "repairing a service that was switched off leaves it switched off" {
+    state_init
+    state_service_installed "ai"
+    state_service_disable "ai"
+    state_service_installed "ai"
+    run jq -r '.services.ai.enabled' "$COREX_STATE_FILE"
+    [ "$output" = "false" ]
+}

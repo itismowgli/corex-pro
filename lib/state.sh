@@ -155,6 +155,11 @@ state_service_installed() {
     # component that had been deliberately stopped. It would also have reset
     # enabled to true, undoing a disable on the next repair.
     #
+    # enabled is kept only for a service that is already installed. A removed
+    # service is stored as installed:false, enabled:false, and carrying that
+    # over made a service that was removed and added again stay switched off:
+    # the thermal guardian skipped it and updates left it alone.
+    #
     # installed_at is preserved once set, so it keeps meaning "first
     # installed" rather than "last repaired". It can use // because a string
     # is never falsy; enabled cannot, because `false // true` is `true`.
@@ -162,8 +167,9 @@ state_service_installed() {
         --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
         '.services[$svc] = ((.services[$svc] // {})
             + { installed: true }
-            + { enabled: (if (.services[$svc].enabled) == null
-                          then true else (.services[$svc].enabled) end) }
+            + { enabled: (if ((.services[$svc].installed) == true
+                              and (.services[$svc].enabled) != null)
+                          then (.services[$svc].enabled) else true end) }
             + { installed_at: ((.services[$svc].installed_at) // $ts) })' \
         "$COREX_STATE_FILE" > "$tmp" && mv "$tmp" "$COREX_STATE_FILE" \
         && chmod 644 "$COREX_STATE_FILE"

@@ -9,6 +9,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 ## [Unreleased]
 
 ### Fixed
+- **A service that was removed and added again stayed switched off.** Removing
+  one stores `enabled: false` and the next install kept it, so the thermal
+  guardian never restored the service and updates left it alone. A fresh
+  install is enabled. A repair of a service you switched off still leaves it off.
+- **`repair ai` no longer starts Open WebUI and Browserless after you switched
+  them off.** It starts only the components that are on, and it no longer
+  starts a model download on every repair of a box that already has one.
 - **Ollama's context window fits an agent's prompt.** The default is 2048
   tokens, and an agent platform sends about 4000 even for a one-line task, so
   the model lost its instructions and generated at full CPU until it timed

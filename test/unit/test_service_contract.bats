@@ -1997,7 +1997,7 @@ YAMLEOF
     grep -q 'docker network create ai-net' "$f"
     # The failure branch has to return, not just warn, or deploy goes on to
     # mark the service installed.
-    run grep -A1 'up -d \\$' "$f"
+    run grep -A1 'up -d .*_ai_enabled_services.*\\$' "$f"
     echo "$output" | grep -q 'return 1' || { echo "a failed start only warns"; false; }
 }
 
@@ -2025,4 +2025,16 @@ YAMLEOF
     local n
     n=$(grep -oE 'OLLAMA_CONTEXT_LENGTH: "[0-9]+"' "${REPO_ROOT}/lib/services/ai.sh" | grep -oE '[0-9]+')
     [ -n "$n" ] && [ "$n" -ge 8192 ] || { echo "OLLAMA_CONTEXT_LENGTH is '$n'"; false; }
+}
+
+@test "ai deploy and repair start only the components that are switched on" {
+    # compose starts every service in the file unless told which. A repair
+    # therefore brought Open WebUI and Browserless back after they were
+    # disabled on purpose, and the tool still said repair skips them.
+    source "${REPO_ROOT}/lib/services/ai.sh"
+    state_component_is_enabled() { [[ "$2" != "open-webui" && "$2" != "browserless" ]]; }
+    [ "$(_ai_enabled_services | tr '\n' ' ')" = "ollama " ]
+    state_component_is_enabled() { return 0; }
+    [ "$(_ai_enabled_services | tr '\n' ' ')" = "ollama open-webui browserless " ]
+    grep -c '_ai_enabled_services' "${REPO_ROOT}/lib/services/ai.sh" | grep -qE '^[3-9]'
 }
