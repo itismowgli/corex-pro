@@ -82,6 +82,11 @@ services:
       OLLAMA_KEEP_ALIVE: "2m"
       OLLAMA_MAX_LOADED_MODELS: "1"
       OLLAMA_NUM_PARALLEL: "1"
+      # Ollama's default window is 2048 tokens. An agent platform wraps even a
+      # one-line task in about 4000 tokens of context, so the model was fed a
+      # truncated prompt, lost its instructions and generated at full CPU until
+      # the run timed out. 8192 fits those prompts and costs about a gigabyte.
+      OLLAMA_CONTEXT_LENGTH: "8192"
       OLLAMA_MAX_QUEUE: "32"
     volumes:
       - ${DATA_ROOT}/ollama:/root/.ollama

@@ -2018,3 +2018,11 @@ YAMLEOF
     running=""
     [ "$(ai_status)" = "UNHEALTHY" ] || [ "$(ai_status)" = "MISSING" ]
 }
+
+@test "ollama's context window fits an agent platform's prompt" {
+    # The default 2048 tokens truncated a 4300 token prompt, which dropped the
+    # model's instructions and left it generating at full CPU until timeout.
+    local n
+    n=$(grep -oE 'OLLAMA_CONTEXT_LENGTH: "[0-9]+"' "${REPO_ROOT}/lib/services/ai.sh" | grep -oE '[0-9]+')
+    [ -n "$n" ] && [ "$n" -ge 8192 ] || { echo "OLLAMA_CONTEXT_LENGTH is '$n'"; false; }
+}

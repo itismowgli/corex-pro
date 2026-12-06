@@ -9,6 +9,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 ## [Unreleased]
 
 ### Fixed
+- **Ollama's context window fits an agent's prompt.** The default is 2048
+  tokens, and an agent platform sends about 4000 even for a one-line task, so
+  the model lost its instructions and generated at full CPU until it timed
+  out, taking the machine to 82C. The AI module now sets 8192. Run
+  `corex manage repair ai` on an existing install.
 - **`doctor` no longer reports the AI stack unhealthy when Open WebUI is switched
   off.** The status check required every container. It now judges only the
   components meant to be running, the way the monitoring module does.
