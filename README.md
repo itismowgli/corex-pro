@@ -1,7 +1,16 @@
 <div align="center">
-  <img src="https://img.shields.io/badge/CoreX_Pro-v3.59.0-blue?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Version">
+  <img src="https://img.shields.io/badge/CoreX_Pro-v3.60.0-blue?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Version">
   <img src="https://img.shields.io/badge/Ubuntu-24.04_LTS-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Ubuntu">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
+  <br>
+  <img src="https://img.shields.io/badge/Services-22_modules-6f42c1?style=for-the-badge&logo=docker&logoColor=white" alt="22 service modules">
+  <img src="https://img.shields.io/badge/Dashboard-Go_+_React-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Dashboard in Go and React">
+  <img src="https://img.shields.io/badge/Backups-Restic-2e7d32?style=for-the-badge" alt="Restic backups">
+  <img src="https://img.shields.io/badge/Cloud_dependency-none-lightgrey?style=for-the-badge" alt="No cloud dependency">
+  <br>
+  <a href="https://github.com/itismowgli/corex-pro/releases/latest"><img src="https://img.shields.io/github/v/release/itismowgli/corex-pro?style=flat-square&label=latest%20release" alt="Latest release"></a>
+  <a href="https://github.com/itismowgli/corex-pro/commits/main"><img src="https://img.shields.io/github/last-commit/itismowgli/corex-pro?style=flat-square" alt="Last commit"></a>
+  <img src="https://img.shields.io/badge/tests-bats_+_Go_+_Python-brightgreen?style=flat-square" alt="Tests: bats, Go and Python">
 </div>
 
 # CoreX Pro
@@ -1206,11 +1215,40 @@ sudo bash corex-manage.sh dashboard-user disable-auth
 
 ### Getting around
 
-The sections are a sidebar on the left, grouped as Dashboard, Services,
-Monitoring and Machine. It collapses to a rail of icons when you want the room
-back, and remembers that per browser. On a phone it is a drawer behind the menu
-button in the header, which means the navigation cannot be pushed off the
-screen by a banner or a running job, because it is not on the page at all.
+The dashboard opens on five places: Home, Services, Activity, Machine and
+Settings. On a wide screen they are a sidebar; on a phone they are a bar along
+the bottom, with Settings in the menu behind the header button. Every view has its own
+link, such as `#v4/services/immich` or `#v4/machine`, so a bookmark or a
+Telegram message can open the exact page.
+
+Home answers whether anything needs you: "All fine", or a count of open
+problems, each with when it started, what reported it and one button to deal
+with it. Four readings sit under that, each against its limit, then the last
+few things that happened.
+
+Services is one list with CPU, memory, uptime and the last change for every
+service, filtered by what needs attention, what has an update, what is asleep,
+what is off and what is not installed. Selecting a service opens a pane with
+its actions, its containers, two hours of CPU and memory under Metrics, and its
+own history. A service that is not installed has an Install button. Remove
+keeps the service's data and asks you to confirm who you are first. J and K
+move through the list, R restarts the selected service, and slash searches.
+
+Activity is every recorded action with who started it: a dashboard user,
+Telegram, or the box itself. Any job opens to its full output.
+
+Machine opens on Now: two hours of CPU temperature with dashed lines at the
+warning and shed temperatures and shading where the clock was held down, load
+per core on the same time axis, the disks with a cleanup preview, and short
+lists for memory, hardware and network. The detailed sections described below
+are tabs beside it.
+
+Settings holds maintenance, where each task's schedule can be changed in place,
+and Power, with restart, shutdown, wake-on-LAN and the stuck-disk guard. Both
+ask for a second factor before they change anything.
+
+The classic layout, ten sections in a collapsible sidebar, is one click away
+at the foot of the sidebar, and "Try the new layout" brings you back.
 
 Cmd+K, or Ctrl+K, opens a search over everything: the sections, the box-wide
 commands, and every service by name with restart, logs and its own address.
@@ -1823,8 +1861,9 @@ sudo bash corex-manage.sh agent test   # prove the socket works, including
 ## Scheduled maintenance
 
 One timer, checked hourly, that runs whatever is due: a Restic snapshot daily,
-Docker cleanup weekly, a Time Machine check weekly, and a supervised OS upgrade
-monthly if you turn it on.
+automatic updates nightly, Docker cleanup weekly and whenever a disk runs low,
+a Time Machine check weekly, and a supervised OS upgrade monthly if you turn
+it on. Each task's schedule can also be changed from Settings in the dashboard.
 
 ```bash
 sudo bash corex-manage.sh maintenance          # the schedule and the last outcome
@@ -1877,6 +1916,37 @@ It is the only task here that can leave the machine unbootable, and it is the
 one behind a confirmation in the dashboard. It refuses to start above 85C, with
 a dirty package database, or under fifteen minutes of uptime.
 
+
+### Automatic updates
+
+Every service module declares how it may be updated, in
+`SERVICE_UPDATE_POLICY`:
+
+| Policy | What happens at night | Modules |
+|---|---|---|
+| `auto` | New image pulled, service watched, rolled back on failure | Traefik, AdGuard, Vaultwarden, CrowdSec, the dashboard |
+| `backup-first` | A Restic backup first, then as `auto`; skipped if the backup fails | Nextcloud, Immich, Stalwart, Cal.com, Keeper, It's a Plan, Authelia, Jellyfin, n8n, Portainer |
+| `manual` | Nothing. A new version opens a problem on Home for you to apply | AI, monitoring, Cloudflared, Coolify, Time Machine, Sablier, UPS |
+
+A module that declares nothing is manual. Anything that migrates its database
+in a way an older version cannot read is never `auto`, because putting the old
+image back would not undo the migration.
+
+After an update the box watches the service for ten minutes. A crash or a
+restart rolls it back at once, and so does a service still not healthy when
+the ten minutes end. The rollback puts back the previous compose file and the
+previous images, and the last 20 log lines of the failing container go into
+the event. If an old image was already cleaned up, the event says
+`rollback-failed`, so you know to look. A service that was not healthy before
+the update starts is left alone.
+
+```bash
+sudo bash corex-manage.sh auto-update --dry-run   # what tonight's run would update
+sudo bash corex-manage.sh auto-update             # run it now
+```
+
+Only new images for the tags a compose file already names are applied. A new
+pinned version reaches a module through a CoreX release.
 ## Powering the machine
 
 Reboot and shut down are on the System tab of the dashboard, and both ask you
@@ -2438,7 +2508,9 @@ fail it.
 
 ## Version history
 
-The current release is v3.59.0. Recent versions added It's a Plan for projects
+The current release is v3.60.0. It made the new dashboard layout the default,
+added automatic updates with rollback, and added cleanup that runs when a disk
+runs low. Earlier versions added It's a Plan for projects
 and issues, a restart that powers off and wakes on the clock alarm, a heartbeat
 to an outside service, a rescue boot entry, a disk guard that power cycles,
 fixes for an Ollama port open to the LAN and for photo uploads that overheated

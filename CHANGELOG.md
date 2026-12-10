@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ---
 
-## [Unreleased]
+## [v3.60.0] - 2026-12-11
 
 ### Added
 - **Updates apply themselves where the module allows it.** Each service module
@@ -44,27 +44,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
   in Not installed, and Remove, which keeps the service's data and asks for
   step-up. On a phone the places are a bottom bar. The classic layout is one
   click away at the foot of the sidebar.
-- **A new dashboard layout to try, beside the classic one.** "Try the new
-  layout" at the foot of the sidebar opens five places instead of ten
-  sections, and "Back to the classic layout" returns. Both share one set of
-  controls, so everything the classic layout does still works in the new one.
+- **The five places of the new layout.** Home, Services, Activity, Machine and
+  Settings replace the ten classic sections, and share one set of controls
+  with the classic layout, so everything it does still works.
   - Home opens with a verdict ("All fine" or "2 things need you"). Each open
     problem shows when it started, which source reported it, and one button.
     Below that are four readings, each shown against its limit, and the last
     three things that happened.
   - Services is one list with CPU, memory, uptime and the last change per
     service. Filters cover needing attention, has an update, sleeping, off,
-    and not installed, with the command to install it. A side pane holds the
+    and not installed, with an Install button. A side pane holds the
     actions, the containers and their restarts, and that service's history.
     Switch off asks first. J and K move through the list, R restarts the
     selected service, and slash searches.
   - Activity lists every recorded action with who started it, filters by
     person, Telegram or the box, and opens the full output of any job.
-  - Machine and Settings still show the classic sections for now.
   - Every view has its own link, such as `#v4/services/immich`.
-- **The agent keeps a record of what happened, for the dashboard rewrite.**
-  Three files, read through `/api/ledger/jobs`, `/api/ledger/findings` and
-  `/api/ledger/events`. Nothing on the current pages changes yet.
+- **The agent keeps a record of what happened.** Three files, read through
+  `/api/ledger/jobs`, `/api/ledger/findings` and `/api/ledger/events`, which
+  Home and Activity are built on.
   - `/var/log/corex/events.log` has one JSON line per job, setting change,
     power request and finding, each with who asked: the dashboard user,
     `telegram` or `cli`.
@@ -102,9 +100,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
   created and leaves the service marked not installed. `lan-setup` saves the
   current AdGuard rules under `/var/lib/corex/` before replacing them and
   puts them back if the replacement fails.
-- **Uptime Kuma no longer reports a LAN-only service as down.** Its checks
+- **Uptime Kuma no longer reports a gated service as down.** Its checks
   for a router on the LAN-only list accept 403, and `lan-only add` and
-  `remove` update the checks at once.
+  `remove` update the checks at once. Checks for a router behind Authelia
+  accept 401, which is what Authelia answers anything that is not a browser,
+  so Grafana's check is created at last. A gated
+  check proves the gate answers, not the service behind it.
 - The I/O guard log is rotated weekly, keeping eight.
 - The agent can run `add` and `remove` as recorded jobs. `remove` from the
   agent never deletes data.
