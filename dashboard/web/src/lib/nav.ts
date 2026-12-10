@@ -1,5 +1,8 @@
 import {
+  ActivityIcon,
   CalendarClockIcon,
+  HomeIcon,
+  SettingsIcon,
   GaugeIcon,
   HardDriveIcon,
   HeartPulseIcon,
@@ -65,6 +68,45 @@ const GROUPS: NavGroup[] = [
   },
 ]
 
+/**
+ * The v4 layout: five places, ids prefixed `v4/` so they live in the same
+ * hash as the classic sections and either layout can be pasted as a link.
+ */
+const V4_GROUPS: NavGroup[] = [
+  {
+    items: [
+      { id: "v4/home", label: "Home", icon: HomeIcon, hint: "Whether anything needs you, and what to press" },
+      { id: "v4/services", label: "Services", icon: ServerIcon, hint: "Every service, its state, updates and logs" },
+      { id: "v4/machine", label: "Machine", icon: MonitorIcon, hint: "Temperature, load, disks, network and power" },
+      { id: "v4/activity", label: "Activity", icon: ActivityIcon, hint: "Everything that happened, and who started it" },
+      { id: "v4/settings", label: "Settings", icon: SettingsIcon, hint: "Maintenance schedule and your account" },
+    ],
+  },
+]
+
+/**
+ * The views inside a v4 place that are, for now, the classic sections. Each
+ * maps to the classic tab id it renders, so nothing the classic layout can do
+ * is missing from v4 while the places are rebuilt one at a time.
+ */
+export const V4_SUBVIEWS: Record<string, { id: string; label: string; legacy: string }[]> = {
+  services: [
+    { id: "list", label: "List", legacy: "services" },
+    { id: "updates", label: "Updates", legacy: "updates" },
+  ],
+  machine: [
+    { id: "live", label: "Live", legacy: "overview" },
+    { id: "health", label: "Health", legacy: "health" },
+    { id: "storage", label: "Storage", legacy: "storage" },
+    { id: "network", label: "Network", legacy: "network" },
+    { id: "system", label: "System", legacy: "system" },
+  ],
+  settings: [
+    { id: "maintenance", label: "Maintenance", legacy: "maintenance" },
+    { id: "account", label: "Account", legacy: "account" },
+  ],
+}
+
 const ACCOUNT: NavItem = {
   id: "account",
   label: "Account",
@@ -77,15 +119,16 @@ const ACCOUNT: NavItem = {
  * that there is nothing to manage: Traefik basic auth has no notion of who
  * you are.
  */
-export function navGroups(authEnabled: boolean | undefined): NavGroup[] {
+export function navGroups(authEnabled: boolean | undefined, v4 = false): NavGroup[] {
+  if (v4) return V4_GROUPS
   if (!authEnabled) return GROUPS
   return GROUPS.map((g) =>
     g.title === "Machine" ? { ...g, items: [...g.items, ACCOUNT] } : g
   )
 }
 
-export function navItems(authEnabled: boolean | undefined): NavItem[] {
-  return navGroups(authEnabled).flatMap((g) => g.items)
+export function navItems(authEnabled: boolean | undefined, v4 = false): NavItem[] {
+  return navGroups(authEnabled, v4).flatMap((g) => g.items)
 }
 
 export function navLabel(id: string, authEnabled: boolean | undefined): string {

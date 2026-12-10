@@ -35,7 +35,13 @@ import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { SidebarBody } from "@/components/app-sidebar"
 import { CommandPalette, usePaletteHotkey, type PaletteItem } from "@/components/command-palette"
 import { PageHeader } from "@/components/page-header"
-import { navItems, navLabel } from "@/lib/nav"
+import { navItems, navLabel, V4_SUBVIEWS } from "@/lib/nav"
+import { Segmented } from "@/components/ui/segmented"
+import type { Ctx } from "@/v4/common"
+import { PlaceHeader } from "@/v4/common"
+import { Home } from "@/v4/home"
+import { Services } from "@/v4/services"
+import { Activity } from "@/v4/activity"
 import {
   api,
   auth,
@@ -231,6 +237,19 @@ function Dashboard({
   // runs the same action again.
   const { guard, dialog: stepupDialog } = useStepup(me)
 
+  // The v4 layout lives in the same hash, as `v4/<place>[/<view or service>]`,
+  // so a link to either layout can be pasted into Telegram. `view` is what is
+  // on screen: a v4 place, or the classic section a v4 place still hosts.
+  const v4 = tab.startsWith("v4")
+  const [, place = "home", sub = ""] = v4 ? tab.split("/") : []
+  const subviews = (V4_SUBVIEWS[place] ?? []).filter((x) => x.id !== "account" || me?.auth_enabled)
+  const subview = place === "services" ? subviews.find((x) => x.id === sub) : subviews.find((x) => x.id === sub) ?? subviews[0]
+  const view = !v4
+    ? tab
+    : place === "services"
+      ? subview?.id === "updates" ? "updates" : "v4services"
+      : subview ? subview.legacy : place
+
   const state = usePoll(api.state, 30_000)
   // 15s while idle. An action refreshes it immediately when the job ends, so a
   // badge is never more than a moment behind what the box is doing.
@@ -239,16 +258,24 @@ function Dashboard({
   // `corex manage storage`, which walks /var/lib/docker and every service
   // directory: 26.7 seconds measured on this box, fired on every page load by
   // every visitor whether or not they ever looked at Storage.
-  const storage = usePoll(api.storage, 0, tab === "storage")
+  const storage = usePoll(api.storage, 0, view === "storage")
   // 20s, matching the blackbox sampler: polling faster shows the same numbers
   // twice, and this call walks both disks and Kuma's database.
   // The heavy half: both disks, Kuma's database and a cached `du`. Every 45
   // seconds is plenty for numbers that move that slowly.
   const overview = usePoll(api.overview, 45_000)
   // The light half, pushed every five seconds so the tiles move on their own.
-  const vitals = useStream<Vitals>(api.vitalsStreamURL, tab === "overview")
-  const ports = usePoll(api.ports, 0, tab === "system" || tab === "network")
-  const catalogue = usePoll(api.catalogue, 0, tab === "catalogue")
+  const vitals = useStream<Vitals>(api.vitalsStreamURL, view === "overview")
+  const ports = usePoll(api.ports, 0, view === "system" || view === "network")
+  const catalogue = usePoll(api.catalogue, 0, view === "catalogue" || view === "v4services")
+  // The ledger, read only by the v4 places. A minute matches how often the
+  // agent folds its findings; events move when a job ends, which refreshes it.
+  const findings = usePoll(api.findings, 60_000, v4)
+  const events = usePoll(api.events, 30_000, v4)
+  const containers = usePoll(api.containers, 30_000, view === "v4services")
+  // When the list last arrived, for "checked 20s ago". Taken when the data
+  // changes, not on every render, or it would always read "just now".
+  const findingsAt = React.useMemo(() => (findings.data ? Date.now() / 1000 : 0), [findings.data])
 
   React.useEffect(() => {
     location.hash = tab
@@ -408,9 +435,13 @@ function Dashboard({
       void state.refresh()
       void catalogue.refresh()
       void overview.refresh()
+      if (v4) {
+        void events.refresh()
+        void containers.refresh()
+      }
       if (runningAction?.startsWith("cleanup")) void storage.refresh()
     },
-    [runningAction, services, state, catalogue, storage, overview]
+    [runningAction, services, state, catalogue, storage, overview, v4, events, containers]
   )
 
   // The agent serialises jobs, so one running action locks the rest.
@@ -443,11 +474,50 @@ function Dashboard({
     }
   }
 
+  // A classic section id, as a link in whichever layout is showing.
+  const dest = (legacy: string) => {
+    if (!v4) return legacy
+    for (const [p, views] of Object.entries(V4_SUBVIEWS)) {
+      const x = views.find((v) => v.legacy === legacy)
+      if (x) return x.id === "list" ? `v4/${p}` : `v4/${p}/${x.id}`
+    }
+    return "v4/home"
+  }
+
+  const ctx: Ctx = {
+    go: (path) => go(`v4/${path}`),
+    services: svcList,
+    metrics: overview.data?.metrics ?? null,
+    findings: {
+      data: findings.data,
+      error: findings.error,
+      at: findingsAt,
+    },
+    events: events.data,
+    eventsError: events.error,
+    locked,
+    busy,
+    runService: (svc, action) => void runService(svc, action),
+    runBox: (action) => void runBox(action),
+    openLogs: (svc) => setLogs({ container: svc.container, label: svc.label }),
+    openJob: (id) => api.job(id),
+    agentOk: state.data ? state.data.agent_ok : true,
+  }
+
+  const subnav = subviews.length > 0 && (
+    <Segmented
+      label={`Views in ${place}`}
+      value={subview?.id ?? "list"}
+      onChange={(id) => go(id === "list" ? `v4/${place}` : `v4/${place}/${id}`)}
+      options={subviews.map((x) => ({ value: x.id, label: x.label }))}
+    />
+  )
+
   // Everything the palette can reach, assembled here because this is where
   // the handlers already live. A palette that defines its own actions is a
   // second place for an action to be wrong.
   const paletteItems: PaletteItem[] = React.useMemo(() => {
-    const sections: PaletteItem[] = navItems(me?.auth_enabled).map((i) => ({
+    const sections: PaletteItem[] = navItems(me?.auth_enabled, v4).map((i) => ({
       id: `go:${i.id}`,
       group: "Go to",
       label: i.label,
@@ -455,6 +525,17 @@ function Dashboard({
       icon: i.icon,
       run: () => go(i.id),
     }))
+    if (v4)
+      for (const [p, views] of Object.entries(V4_SUBVIEWS))
+        for (const x of views)
+          if (x.id !== "account" || me?.auth_enabled)
+            sections.push({
+              id: `go:v4/${p}/${x.id}`,
+              group: "Go to",
+              label: `${p[0].toUpperCase()}${p.slice(1)}: ${x.label}`,
+              icon: navItems(false, true).find((i) => i.id === `v4/${p}`)?.icon,
+              run: () => go(`v4/${p}/${x.id}`),
+            })
 
     const commands: PaletteItem[] = [
       { id: "run:health", label: "Run the hardware health report", to: "health", action: "health" },
@@ -476,7 +557,7 @@ function Dashboard({
       keywords: c.action,
       disabled: locked,
       run: () => {
-        go(c.to)
+        go(dest(c.to))
         void runBox(c.action)
       },
     }))
@@ -539,7 +620,7 @@ function Dashboard({
     ]
 
     return [...sections, ...commands, ...svcActions, ...view]
-  }, [me?.auth_enabled, svcList, locked, dark, go])
+  }, [me?.auth_enabled, svcList, locked, dark, go, v4])
 
   const sidebar = (mobile: boolean) => (
     <SidebarBody
@@ -554,6 +635,8 @@ function Dashboard({
       }}
       version={state.data?.version}
       serverIp={state.data?.server_ip}
+      v4={v4}
+      onSwitchLayout={() => go(v4 ? "overview" : "v4/home")}
     />
   )
 
@@ -629,7 +712,7 @@ function Dashboard({
               {svcList.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => go("services")}
+                  onClick={() => go(v4 ? "v4/services" : "services")}
                   aria-label={`${counts.healthy} healthy, ${counts.unhealthy} unhealthy, ${counts.other} neither. Go to Services.`}
                   title="Go to Services"
                   className="hover:bg-muted focus-visible:ring-ring mr-1 hidden items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors duration-(--dur-fast) ease-(--ease) focus-visible:ring-2 focus-visible:outline-none sm:flex"
@@ -681,7 +764,16 @@ function Dashboard({
           tabIndex={-1}
           className="mx-auto flex w-full max-w-[90rem] flex-col gap-4 p-3 outline-none sm:p-5"
         >
-          <PageHeader title={navLabel(tab, me?.auth_enabled)} />
+          {!v4 ? (
+            <PageHeader title={navLabel(tab, me?.auth_enabled)} />
+          ) : (
+            view !== "home" && view !== "activity" && view !== "v4services" && (
+              <div className="flex flex-col gap-3">
+                <PlaceHeader title={`${place[0].toUpperCase()}${place.slice(1)}`} />
+                {subnav}
+              </div>
+            )
+          )}
 
           {/* Banners and the running job sit under the header, never above the
               navigation. On a phone the nav is the menu button in that header,
@@ -727,7 +819,7 @@ function Dashboard({
             />
           </div>
 
-          {tab === "overview" && (
+          {view === "overview" && (
             <OverviewTab
               data={overview.data as Overview | null}
               vitals={vitals.data}
@@ -737,7 +829,7 @@ function Dashboard({
               onDrill={setDrill}
             />
           )}
-          {tab === "services" && (
+          {view === "services" && (
             <ServicesTab
               services={svcList}
               updates={overview.data?.metrics?.updates ?? null}
@@ -748,7 +840,7 @@ function Dashboard({
               onLogs={(svc) => setLogs({ container: svc.container, label: svc.label })}
             />
           )}
-          {tab === "health" && (
+          {view === "health" && (
             <HealthTab
               metrics={overview.data?.metrics ?? null}
               outputs={outputs}
@@ -757,7 +849,7 @@ function Dashboard({
               onRun={runBox}
             />
           )}
-          {tab === "storage" && (
+          {view === "storage" && (
             <StorageTab
               metrics={overview.data?.metrics ?? null}
               raw={storage.data?.output ?? ""}
@@ -768,7 +860,7 @@ function Dashboard({
               onCleanup={(dryRun) => runBox(dryRun ? "cleanup-preview" : "cleanup")}
             />
           )}
-          {tab === "network" && (
+          {view === "network" && (
             <NetworkTab
               services={svcList}
               state={state.data}
@@ -778,10 +870,10 @@ function Dashboard({
               onRun={runBox}
             />
           )}
-          {tab === "catalogue" && (
+          {view === "catalogue" && (
             <CatalogueTab entries={catalogue.data ?? []} loading={catalogue.loading} />
           )}
-          {tab === "updates" && (
+          {view === "updates" && (
             <UpdatesTab
               services={services.data ?? []}
               updates={overview.data?.metrics?.updates ?? null}
@@ -800,7 +892,7 @@ function Dashboard({
               onOsUpgrade={() => runMaintenance("os-upgrade")}
             />
           )}
-          {tab === "maintenance" && (
+          {view === "maintenance" && (
             <MaintenanceTab
               data={overview.data?.metrics?.maintenance ?? null}
               outputs={outputs}
@@ -809,7 +901,7 @@ function Dashboard({
               onRun={runMaintenance}
             />
           )}
-          {tab === "system" && (
+          {view === "system" && (
             <SystemTab
               state={state.data}
               ports={ports.data ?? []}
@@ -820,7 +912,20 @@ function Dashboard({
               onIoGuard={saveIoGuard}
             />
           )}
-          {tab === "account" && <AccountTab me={me} refresh={refreshMe} />}
+          {view === "account" && <AccountTab me={me} refresh={refreshMe} />}
+
+          {view === "home" && <Home ctx={ctx} />}
+          {view === "activity" && <Activity ctx={ctx} />}
+          {view === "v4services" && (
+            <Services
+              ctx={ctx}
+              selected={sub || null}
+              tabs={subnav}
+              containers={containers.data ?? []}
+              catalogue={catalogue.data ?? []}
+              updates={overview.data?.metrics?.updates?.services ?? {}}
+            />
+          )}
 
           {/* The wide layout carries these in the sidebar footer. A phone
               never sees that, so they are repeated once at the bottom. */}

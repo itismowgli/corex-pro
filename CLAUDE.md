@@ -188,6 +188,7 @@ corex-pro/
 │   ├── corex-usersctl.py     # Dashboard accounts, behind corex manage dashboard-user
 │   ├── corex_users.py        # Dashboard user store: hashing, reset mail, access log
 │   ├── corex_metrics.py      # Host vitals, disks, series, Kuma states, as data
+│   ├── corex_ledger.py       # events.log, the findings ledger, job history
 │   ├── corex-io-guard.py     # Memory-locked stuck-disk watcher, reboots via sysrq
 │   └── corex_common.py       # Shared helpers, installed to /usr/local/lib/corex
 └── test/
@@ -231,6 +232,9 @@ corex-pro/
 | `/var/log/corex-dashboard-auth.log` | Append-only dashboard access log (0640 root) |
 | `/etc/corex/telegram.conf` | Bot token and authorised chat id (0640 root:corex-bot) |
 | `/run/corex/agent.sock` | Agent socket (0660 root:corex-agent) |
+| `/var/log/corex/events.log` | One JSON line per job, setting, power request and finding, with its actor |
+| `/var/lib/corex/findings.json` | Problems open now and when each started, folded every minute |
+| `/var/lib/corex/jobs.jsonl` | The last 200 finished jobs, so a restart keeps them |
 | `/usr/local/bin/corex-watchdog.sh` | Resource watchdog, run every 60s by timer |
 | `/var/log/corex-watchdog.log` | Watchdog findings (DOWN beats and push failures) |
 | `/usr/local/bin/corex-backup.sh` | Daily Restic backup script |

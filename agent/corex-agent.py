@@ -84,6 +84,7 @@ sys.path.insert(0, "/usr/local/lib/corex")
 import corex_common as cc  # noqa: E402
 import corex_users as cu  # noqa: E402
 import corex_metrics as cm  # noqa: E402
+import corex_ledger as cl  # noqa: E402
 
 CONF = cc.read_conf()
 REPO_ROOT = CONF.get("COREX_REPO_ROOT", "/opt/corex-pro")
@@ -198,7 +199,7 @@ MAX_JOB_HISTORY = 60
 
 SERVICES = cc.discover_services(REPO_ROOT)
 
-_jobs = {}
+_jobs = cl.load_jobs()
 _jobs_lock = threading.Lock()
 # One mutating job at a time. Two `docker compose up` runs against the same
 # project race, and two against different projects can still both be pulling
@@ -476,6 +477,21 @@ def run_manage_streamed(action, service, job_id):
     return rc, cc.strip_ansi("".join(chunks)).strip()
 
 
+def finish(job_id):
+    """Keep a finished job on disk and say so in events.log."""
+    with _jobs_lock:
+        job = dict(_jobs.get(job_id, {}))
+    cl.save_job(job_id, job)
+    name = job.get("action", "")
+    if name == "maintenance":
+        name = "maintenance " + (job.get("service") or "")
+        subject = ""
+    else:
+        subject = job.get("service") or ""
+    cl.event("job", subject, job.get("state", ""), actor=job.get("actor", ""),
+             detail="%s rc=%s in %ss" % (name, job.get("rc"), job.get("elapsed")), ref=job_id)
+
+
 def worker(job_id, action, service):
     started = time.time()
     try:
@@ -487,18 +503,19 @@ def worker(job_id, action, service):
     record(job_id, state="done" if rc == 0 else "failed", rc=rc,
            output=out, finished=time.time(), elapsed=elapsed)
     say("job %s %s %s rc=%d in %ds" % (job_id, action, service or "-", rc, elapsed))
+    finish(job_id)
     if action in MUTATING:
         announce(action, service, rc, elapsed, out)
 
 
-def start_job(action, service):
+def start_job(action, service, actor="unknown"):
     if not _run_lock.acquire(blocking=False):
         busy = _running.get("job") or "another action"
         return {"ok": False, "error": "busy running %s, try again shortly" % busy}
     job_id = uuid.uuid4().hex[:12]
     _running["job"] = "%s %s" % (action, service or "")
     record(job_id, state="running", action=action, service=service,
-           started=time.time(), output="", rc=None)
+           actor=actor, started=time.time(), output="", rc=None)
     threading.Thread(target=worker, args=(job_id, action, service),
                      daemon=True).start()
     return {"ok": True, "job_id": job_id, "state": "running",
@@ -611,6 +628,7 @@ def _maint_worker(job_id, task):
     record(job_id, state="done" if rc == 0 else "failed", rc=rc,
            output=out, finished=time.time(), elapsed=elapsed)
     say("maintenance %s rc=%d in %ds" % (task, rc, elapsed))
+    finish(job_id)
 
 
 def handle_maintenance(req):
@@ -630,7 +648,7 @@ def handle_maintenance(req):
     job_id = uuid.uuid4().hex[:12]
     _running["job"] = "maintenance %s" % task
     record(job_id, state="running", action="maintenance", service=task,
-           started=time.time(), output="", rc=None)
+           actor=_actor(req), started=time.time(), output="", rc=None)
     threading.Thread(target=_maint_worker, args=(job_id, task),
                      daemon=True).start()
     return {"ok": True, "job_id": job_id, "state": "running",
@@ -670,6 +688,7 @@ def handle_io_guard_set(req):
             return {"ok": False, "error": out[-1] or "could not change %s" % key}
     actor = str(req.get("actor", "") or "unknown")
     say("io-guard settings changed by %s: %s" % (actor, json.dumps(changes, sort_keys=True)))
+    cl.event("settings", "io-guard", "changed", actor=actor, detail=json.dumps(changes, sort_keys=True))
     cu.auth_log_append("io-guard-settings", username=actor, ip=str(req.get("ip", "")),
                        detail=json.dumps(changes, sort_keys=True))
     return {"ok": True, "output": "\n".join(out)}
@@ -737,6 +756,7 @@ def handle_power(mode, req):
     _running["job"] = mode
     actor = str(req.get("actor", "") or "unknown")
     say("power %s requested by %s" % (mode, actor))
+    cl.event("power", mode, "requested", actor=actor)
     cu.auth_log_append("power-" + mode, username=actor,
                        ip=str(req.get("ip", "")),
                        detail=str(req.get("detail", "")))
@@ -765,6 +785,39 @@ def handle_power(mode, req):
             "output": "%s in %d seconds" % (headline.lower(), POWER_DELAY)}
 
 
+# ── Findings ────────────────────────────────────────────────────────────────
+
+FOLD_EVERY = 60
+
+
+def _fold_loop():
+    """Fold the box's signals into the findings ledger once a minute.
+
+    It runs whether or not anyone is looking, so a finding's first_seen is
+    when the problem started and not when the page was next opened. SMART and
+    dpkg are slow and change slowly, so they are read every tenth pass.
+    """
+    slow = {}
+    n = 0
+    while True:
+        try:
+            if n % 10 == 0:
+                slow = {"smart": cm.smart(), "dpkg": cm.dpkg_clean()}
+            temp, _ = cm.cpu_temp()
+            m = dict(slow, cpu={"temp_c": temp}, thermal=cm.thermal_state(),
+                     monitors=cm.kuma_monitors(), disks=cm.disks(),
+                     watchdog=cm.watchdog_findings())
+            cl.fold(cl.signals(m))
+        except Exception as exc:                        # noqa: BLE001
+            say("findings fold failed: %r" % (exc,))
+        n += 1
+        time.sleep(FOLD_EVERY)
+
+
+def _actor(req):
+    return str(req.get("actor", "") or "unknown")[:64]
+
+
 # ── Request dispatch ────────────────────────────────────────────────────────
 
 def handle(req):
@@ -781,16 +834,39 @@ def handle(req):
         with _jobs_lock:
             job = dict(_jobs.get(job_id, {}))
         if not job:
+            # Older than the in-memory window: Activity opens these from disk.
+            job = cl.load_jobs().get(job_id, {})
+        if not job:
             return {"ok": False, "error": "unknown job"}
         return {"ok": True, "job_id": job_id, "state": job.get("state"),
                 "rc": job.get("rc"), "output": job.get("output", ""),
                 "elapsed": job.get("elapsed"), "action": job.get("action"),
-                "service": job.get("service")}
+                "service": job.get("service"), "actor": job.get("actor")}
+
+    if action == "jobs":
+        # Newest first, without output: the list is a history, and one job's
+        # output is fetched by id when it is opened.
+        with _jobs_lock:
+            mem = {k: dict(v) for k, v in _jobs.items()}
+        rows = dict(cl.load_jobs(), **{k: dict(v, id=k) for k, v in mem.items()})
+        out = sorted(rows.values(), key=lambda j: j.get("started") or 0, reverse=True)
+        return {"ok": True, "jobs": [{k: v for k, v in j.items() if k != "output"} for j in out]}
+
+    if action == "findings":
+        return {"ok": True, "findings": cl.read_findings()}
+
+    if action == "events":
+        try:
+            limit = max(1, min(1000, int(req.get("limit", 200))))
+        except (TypeError, ValueError):
+            limit = 200
+        return {"ok": True, "events": cl.read_events(limit)}
 
     if action == "services":
         return {"ok": True, "services": sorted(SERVICES),
                 "actions": sorted(ACTIONS) + sorted(POWER) +
                            ["maintenance", "logs", "metrics", "updates-refresh",
+                            "jobs", "findings", "events",
                             "users-get", "users-put", "auth-reset", "auth-log"]}
 
     if action == "logs":
@@ -865,7 +941,7 @@ def handle(req):
         service = ""
 
     if is_async:
-        return start_job(action, service)
+        return start_job(action, service, _actor(req))
 
     rc, out = run_manage(action, service)
     return {"ok": rc == 0, "rc": rc, "output": out, "state": "done"}
@@ -969,6 +1045,7 @@ def main():
     # on the host drive the agent.
     os.chmod(SOCKET_PATH, 0o660)
 
+    threading.Thread(target=_fold_loop, daemon=True).start()
     say("listening on %s, %d services, actions: %s"
         % (SOCKET_PATH, len(SERVICES), ",".join(sorted(ACTIONS))))
     try:

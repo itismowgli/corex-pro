@@ -77,7 +77,7 @@ fs.mkdirSync(OUT, { recursive: true })
 const browser = await chromium.launch()
 
 for (const theme of THEMES) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 })
+  const ctx = await browser.newContext({ viewport: process.env.PHONE ? { width: 390, height: 844 } : { width: 1440, height: 1000 }, deviceScaleFactor: 2 })
   await ctx.route("**/api/**", (route) => {
     const u = new URL(route.request().url())
     if (u.pathname.includes("/api/auth/me")) return route.fulfill({ json: SIGNED_IN })
@@ -103,7 +103,7 @@ for (const theme of THEMES) {
     await page.waitForTimeout(900)
     await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme)
     await page.waitForTimeout(200)
-    await page.screenshot({ path: path.join(OUT, `${tab}-${theme}.png`) })
+    await page.screenshot({ path: path.join(OUT, `${tab.replaceAll("/", "_")}-${theme}${process.env.PHONE ? "-phone" : ""}.png`) })
     console.error("  " + tab.padEnd(12) + theme)
   }
   await ctx.close()

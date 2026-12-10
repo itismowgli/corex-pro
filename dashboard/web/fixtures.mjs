@@ -218,6 +218,21 @@ export const DATA = {
     { name: "immich-ml", service: "immich", status: "running", health: "healthy", cpu_percent: 12.4, mem_bytes: 900000000, mem_limit: 3000000000, mem_percent: 30, restarts: 0, oom_killed: false, since: "Up 2 days" },
   ],
   "/api/services": SERVICES,
+  // The ledger. Times are relative to now so "started 12m ago" stays true.
+  "/api/ledger/findings": {
+    findings: [
+      { id: "kuma:Nextcloud", first_seen: Math.floor(Date.now() / 1000) - 720, last_seen: Math.floor(Date.now() / 1000) - 20, cause: "Nextcloud is not answering: timeout after 48s", action: "Repair the service" },
+      { id: "disk:/mnt/corex-data", first_seen: Math.floor(Date.now() / 1000) - 400, last_seen: Math.floor(Date.now() / 1000) - 20, cause: "Data SSD is 94.0% full", action: "Run cleanup" },
+    ],
+  },
+  "/api/ledger/events": {
+    events: [
+      { t: new Date(Date.now() - 60000).toISOString(), actor: "operator", kind: "job", subject: "nextcloud", result: "failed", detail: "repair rc=1 in 40s", ref: "abc123def456" },
+      { t: new Date(Date.now() - 400000).toISOString(), actor: "system", kind: "finding", subject: "disk:/mnt/corex-data", result: "opened", detail: "Data SSD is 94.0% full" },
+      { t: new Date(Date.now() - 900000).toISOString(), actor: "telegram", kind: "job", subject: "immich", result: "done", detail: "restart rc=0 in 12s", ref: "fedcba654321" },
+    ],
+  },
+  "/api/ledger/jobs": { jobs: [] },
   "/api/state": STATE,
   "/api/storage": { output: "CoreX Storage Report\n  /mnt/corex-data  40% used" },
   "/api/ports": [{ service: "adguard", url: "http://10.0.0.2:3000", note: "admin" }],

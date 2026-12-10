@@ -115,6 +115,7 @@ def agent_call(payload, timeout=120):
             payload["token"] = fh.read().strip()
     except OSError:
         return {"ok": False, "error": "cannot read the agent token"}
+    payload.setdefault("actor", "telegram")
 
     try:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

@@ -267,6 +267,7 @@ func main() {
 	api.HandleFunc("/api/service/", serviceActionHandler)
 	api.HandleFunc("/api/cleanup", cleanupHandler)
 	api.HandleFunc("/api/job/", jobHandler)
+	api.HandleFunc("/api/ledger/", ledgerHandler)
 	api.HandleFunc("/api/logs/", logsSSEHandler)
 	api.HandleFunc("/api/maintenance/", maintenanceHandler)
 	// The one route on this mux that needs more than a session. See
@@ -1052,7 +1053,7 @@ func updateAllHandler(w http.ResponseWriter, r *http.Request) {
 	// service module, so a service can only reach it once the repository has
 	// been updated; updating the services alone pulls the tags the old
 	// modules name and reports success (gotcha #78). One button, both halves.
-	res, err := agentCall(map[string]interface{}{"action": "update-everything"}, 60*time.Second)
+	res, err := agentCall(map[string]interface{}{"action": "update-everything", "actor": actorOf(r)}, 60*time.Second)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
@@ -1155,7 +1156,7 @@ func serviceActionHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := agentCall(map[string]interface{}{"action": action, "service": svcName}, 60*time.Second)
+	res, err := agentCall(map[string]interface{}{"action": action, "service": svcName, "actor": actorOf(r)}, 60*time.Second)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
@@ -1196,7 +1197,7 @@ func cleanupHandler(w http.ResponseWriter, r *http.Request) {
 		label = "cleanup --dry-run"
 	}
 
-	res, err := agentCall(map[string]interface{}{"action": action}, 120*time.Second)
+	res, err := agentCall(map[string]interface{}{"action": action, "actor": actorOf(r)}, 120*time.Second)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
@@ -1250,7 +1251,7 @@ func maintenanceHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := agentCall(map[string]interface{}{
-		"action": "maintenance", "task": task,
+		"action": "maintenance", "task": task, "actor": actorOf(r),
 	}, 30*time.Second)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
@@ -1289,13 +1290,7 @@ func powerHandler(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "no such power action")
 		return
 	}
-	// Who asked, for the agent's own log and the Telegram notice. Read from
-	// the session rather than the request body: a client cannot name someone
-	// else as the operator.
-	actor := "the dashboard"
-	if _, sess := currentSession(r); sess != nil && sess.User != "" {
-		actor = sess.User
-	}
+	actor := actorOf(r)
 	res, err := agentCall(map[string]interface{}{
 		"action": mode, "actor": actor, "ip": clientIP(r),
 		"detail": "from the dashboard",
@@ -1364,10 +1359,7 @@ func ioGuardHandler(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "nothing to change")
 		return
 	}
-	actor := "the dashboard"
-	if _, sess := currentSession(r); sess != nil && sess.User != "" {
-		actor = sess.User
-	}
+	actor := actorOf(r)
 	res, err := agentCall(map[string]interface{}{
 		"action": "io-guard-set", "settings": settings, "actor": actor, "ip": clientIP(r),
 	}, 60*time.Second)
@@ -1387,6 +1379,39 @@ func ioGuardHandler(w http.ResponseWriter, r *http.Request) {
 // runs. Actions are asynchronous because repair and update outlast any
 // sensible request timeout, and a button that appears to hang is how you end
 // up clicking it twice.
+// actorOf names who asked, for the agent's events.log and its notices. Read
+// from the session rather than the request body: a client cannot name someone
+// else as the operator.
+func actorOf(r *http.Request) string {
+	if _, sess := currentSession(r); sess != nil && sess.User != "" {
+		return sess.User
+	}
+	return "the dashboard"
+}
+
+// ledgerHandler passes the agent's three histories through unchanged:
+// /api/ledger/jobs, /api/ledger/findings and /api/ledger/events. All three
+// are read-only and hold no credential.
+func ledgerHandler(w http.ResponseWriter, r *http.Request) {
+	what := strings.TrimPrefix(r.URL.Path, "/api/ledger/")
+	switch what {
+	case "jobs", "findings", "events":
+	default:
+		writeErr(w, http.StatusNotFound, "unknown ledger: "+what)
+		return
+	}
+	res, err := agentCall(map[string]interface{}{"action": what}, 15*time.Second)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if !agentOK(res) {
+		writeErr(w, http.StatusBadGateway, agentString(res, "error"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{what: res[what]})
+}
+
 func jobHandler(w http.ResponseWriter, r *http.Request) {
 	jobID := strings.TrimPrefix(r.URL.Path, "/api/job/")
 	if !jobIDRe.MatchString(jobID) {

@@ -36,7 +36,10 @@ const bundle = fs.readFileSync(entryPath, "utf8")
 // Every tab, not just the default one. Radix renders tab content lazily, so a
 // component that throws is invisible until someone opens it: exactly the
 // blank page this check exists to prevent, one click further in.
-const TABS = ["overview", "services", "health", "storage", "network", "catalogue", "updates", "maintenance", "system", "account"]
+const TABS = ["overview", "services", "health", "storage", "network", "catalogue", "updates", "maintenance", "system", "account",
+  // The v4 layout: its three new places, a service pane, and one classic
+  // section hosted in each of the other places.
+  "v4/home", "v4/services", "v4/services/nextcloud", "v4/activity", "v4/machine/storage", "v4/settings/maintenance", "v4/services/updates"]
 
 // The names as they appear in the sidebar. Not derived from TABS: a check
 // that computes its expectation the same way the code does agrees with the
@@ -113,6 +116,20 @@ const ONCE = {
 }
 
 const EXPECT = {
+  // The verdict counts the fixture's two findings, and the row is the finding's cause.
+  "v4/home": "2 things need you",
+  "v4/homeFinding": "timeout after 48s",
+  // The recent activity row says who asked.
+  "v4/homeActivity": "by Telegram",
+  // The list reads CPU from the containers fixture, which no other place shows per service.
+  "v4/services": "12.4%",
+  // The pane for one service, with the confirm-first switch.
+  "v4/services/nextcloud": "Switch off",
+  "v4/activity": "repair nextcloud failed",
+  // A classic section inside a v4 place still renders its own data.
+  "v4/machine/storage": "too new to remove",
+  "v4/settings/maintenance": "Never run",
+  "v4/services/updates": "Update everything",
   system: "enp2s0",
   // The disk guard reads its fixture: a live stall, and the restart it did.
   systemIoGuard: "Disk stalled for 45s",
@@ -219,7 +236,7 @@ for (const tab of TABS) {
   // The navigation is the shell, so a section missing from it is a section
   // nobody reaches. It renders on every mount, wide or narrow, because the
   // drawer and the fixed column share one list.
-  for (const section of SECTIONS) {
+  for (const section of tab.startsWith("v4") ? ["Home", "Services", "Machine", "Activity", "Settings"] : SECTIONS) {
     if (!text.includes(section)) failures.push("the nav is missing " + section)
   }
   // Every section opens with its own heading. It is rendered once in App.tsx
@@ -247,7 +264,8 @@ for (const tab of TABS) {
   // "<tab>Something" so one tab can carry several without a second table.
   if (withData) {
     for (const [key, want] of Object.entries(EXPECT)) {
-      if (key === tab || !key.startsWith(tab)) continue
+      // A key that is itself a tab belongs to that tab, not to its prefix.
+      if (key === tab || TABS.includes(key) || !key.startsWith(tab)) continue
       if (!text.includes(want)) {
         failures.push("mounted but did not show " + JSON.stringify(want))
       }

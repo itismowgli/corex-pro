@@ -606,6 +606,44 @@ export type IoGuardSettings = Partial<{
   boot_grace_sec: number
 }>
 
+/** A problem open now, from the agent's findings ledger. Times are Unix seconds. */
+export type LedgerFinding = {
+  /** `source:subject`, stable for as long as the problem lasts. */
+  id: string
+  first_seen: number
+  last_seen: number
+  /** What the source measured. Never a guess at why. */
+  cause: string
+  /** The one thing worth doing, or "" when there is nothing to do but wait. */
+  action: string
+}
+
+/** One line of events.log. */
+export type LedgerEvent = {
+  t: string
+  /** A dashboard user, "telegram", "cli", or "system" for the box itself. */
+  actor: string
+  kind: "job" | "finding" | "settings" | "power" | string
+  subject: string
+  result: string
+  detail: string
+  /** The job id, for a job event, so its output can be opened. */
+  ref?: string
+}
+
+/** A finished or running job, without its output. */
+export type LedgerJob = {
+  id: string
+  action: string
+  service: string
+  actor?: string
+  state: "running" | "done" | "failed"
+  rc: number | null
+  started: number
+  finished?: number
+  elapsed?: number
+}
+
 export const api = {
   state: () => req<State>("/api/state"),
   services: () => req<Service[]>("/api/services"),
@@ -639,4 +677,7 @@ export const api = {
     req<Job>(`/api/maintenance/${task}`, { method: "POST" }),
   logsURL: (container: string) => `/api/logs/${encodeURIComponent(container)}`,
   vitalsStreamURL: "/api/stream/vitals",
+  findings: () => req<{ findings: LedgerFinding[] }>("/api/ledger/findings").then((r) => r.findings ?? []),
+  events: () => req<{ events: LedgerEvent[] }>("/api/ledger/events").then((r) => r.events ?? []),
+  jobs: () => req<{ jobs: LedgerJob[] }>("/api/ledger/jobs").then((r) => r.jobs ?? []),
 }

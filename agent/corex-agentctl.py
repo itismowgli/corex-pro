@@ -29,6 +29,7 @@ TOKEN_FILE = CONF.get("AGENT_TOKEN_FILE", "/etc/corex/agent.token")
 def call(payload, timeout=300):
     with open(TOKEN_FILE, encoding="utf-8") as fh:
         payload["token"] = fh.read().strip()
+    payload.setdefault("actor", "cli")
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(timeout)
     sock.connect(SOCKET_PATH)

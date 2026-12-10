@@ -25,6 +25,8 @@ export function SidebarBody({
   onOpenPalette,
   version,
   serverIp,
+  v4 = false,
+  onSwitchLayout,
 }: {
   tab: string
   onSelect: (id: string) => void
@@ -34,8 +36,10 @@ export function SidebarBody({
   onOpenPalette: () => void
   version?: string
   serverIp?: string
+  v4?: boolean
+  onSwitchLayout?: () => void
 }) {
-  const groups = navGroups(authEnabled)
+  const groups = navGroups(authEnabled, v4)
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 py-3">
 
@@ -83,7 +87,7 @@ export function SidebarBody({
               <p className="text-muted-foreground px-2 text-micro font-medium">{group.title}</p>
             )}
             {group.items.map(({ id, label, icon: Icon }) => {
-              const active = id === tab
+              const active = id === tab || tab.startsWith(id + "/")
               return (
                 <button
                   key={id}
@@ -108,6 +112,13 @@ export function SidebarBody({
         ))}
       </nav>
 
+      {!collapsed && onSwitchLayout && (
+        <div className="px-3">
+          <Button size="xs" variant="ghost" className="w-full justify-start" onClick={onSwitchLayout}>
+            {v4 ? "Back to the classic layout" : "Try the new layout"}
+          </Button>
+        </div>
+      )}
       {!collapsed && (version || serverIp) && (
         <div className="text-muted-foreground grid gap-0.5 px-5 text-micro">
           {version && <span>CoreX Pro v{version}</span>}
