@@ -69,22 +69,30 @@ _kuma_declared_monitors() {
     done
 }
 
-# A router on the LAN-only list answers 403 to Kuma's probe of the public
-# hostname, so a service that is up would read as down. Adds "403" to the
-# accepted codes of every declared check whose hostname label is on
-# AUTHELIA_LAN_ONLY (read from /etc/corex/authelia.conf, or KUMA_LAN_ONLY for
-# tests). Filters stdin to stdout, in the tab separated form above.
-_kuma_lan_only_codes() {
-    local list="${KUMA_LAN_ONLY:-}" AUTHELIA_LAN_ONLY=""
-    if [[ -z "$list" && -r /etc/corex/authelia.conf ]]; then
+# Kuma probes the public hostname, and two gates answer before the service
+# does: a LAN-only router answers 403, and a router behind Authelia answers 401
+# (Authelia sends 302 only to a browser, and Kuma is not one). Either way a
+# service that is up would read as down. So "403" is added to every declared
+# check whose hostname label is on AUTHELIA_LAN_ONLY, and "401" to every one on
+# AUTHELIA_PROTECT while AUTHELIA_ENABLED is not false. Both are read from
+# /etc/corex/authelia.conf, or KUMA_LAN_ONLY and KUMA_PROTECT for tests.
+# shortcut: a gated check proves Traefik and the gate answer, not the service
+# behind them; the container status in doctor and the dashboard covers that.
+# Filters stdin to stdout, in the tab separated form above.
+_kuma_gated_codes() {
+    local lan="${KUMA_LAN_ONLY:-}" sso="${KUMA_PROTECT:-}"
+    local AUTHELIA_LAN_ONLY="" AUTHELIA_PROTECT="" AUTHELIA_ENABLED=""
+    if [[ -z "$lan$sso" && -r /etc/corex/authelia.conf ]]; then
         # shellcheck source=/dev/null
         . /etc/corex/authelia.conf 2>/dev/null || true
-        list="$AUTHELIA_LAN_ONLY"
+        lan="$AUTHELIA_LAN_ONLY"
+        [[ "$AUTHELIA_ENABLED" == "false" ]] || sso="$AUTHELIA_PROTECT"
     fi
-    awk -F'\t' -v OFS='\t' -v list=" ${list} " '
+    awk -F'\t' -v OFS='\t' -v lan=" ${lan} " -v sso=" ${sso} " '
         NF >= 3 {
             h = $2; sub(/^[a-z]+:\/\//, "", h); sub(/[.:\/].*$/, "", h)
-            if (index(list, " " h " ") && $3 !~ /"403"/) sub(/\]$/, ",\"403\"]", $3)
+            if (index(lan, " " h " ") && $3 !~ /"403"/) sub(/\]$/, ",\"403\"]", $3)
+            if (index(sso, " " h " ") && $3 !~ /"401"/) sub(/\]$/, ",\"401\"]", $3)
         }
         { print }'
 }
@@ -92,7 +100,7 @@ _kuma_lan_only_codes() {
 # ── Seed ──────────────────────────────────────────────────────────────────────
 kuma_seed_http_monitors() {
     local monitors
-    monitors=$(_kuma_declared_monitors | _kuma_lan_only_codes)
+    monitors=$(_kuma_declared_monitors | _kuma_gated_codes)
     if [[ -z "$monitors" ]]; then
         log_info "No service declares an uptime check, nothing to seed"
         return 0

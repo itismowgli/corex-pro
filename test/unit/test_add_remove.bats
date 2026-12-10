@@ -112,8 +112,17 @@ foo_deploy() { touch "$DOCKER_ROOT/foo/docker-compose.yml"; state_service_instal
 @test "kuma accepts 403 for a LAN-only router and only for it" {
     run bash -c "source '$REPO_ROOT/lib/kuma.sh'
         printf 'Portainer\thttps://portainer.x.test\t[\"200-299\",\"302\"]\nOther\thttps://o.x.test\t[\"200-299\"]\n' \
-        | KUMA_LAN_ONLY='portainer' _kuma_lan_only_codes"
+        | KUMA_LAN_ONLY='portainer' _kuma_gated_codes"
     [ "$status" -eq 0 ]
     [[ "$output" == *'portainer.x.test'$'\t''["200-299","302","403"]'* ]]
+    [[ "$output" == *'o.x.test'$'\t''["200-299"]'* ]]
+}
+
+@test "kuma accepts 401 for a router behind Authelia" {
+    run bash -c "source '$REPO_ROOT/lib/kuma.sh'
+        printf 'Grafana\thttps://grafana.x.test\t[\"200-299\",\"302\"]\nOther\thttps://o.x.test\t[\"200-299\"]\n' \
+        | KUMA_PROTECT='grafana n8n' _kuma_gated_codes"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'grafana.x.test'$'\t''["200-299","302","401"]'* ]]
     [[ "$output" == *'o.x.test'$'\t''["200-299"]'* ]]
 }
