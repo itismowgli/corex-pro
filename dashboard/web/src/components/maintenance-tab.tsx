@@ -244,6 +244,8 @@ function ScheduleEdit({
   // Only what was edited; everything else reads from the task.
   const [draft, setDraft] = React.useState<{ enabled?: boolean; every?: string; hour?: string }>({})
   const [saving, setSaving] = React.useState(false)
+  // Closed until asked for, so a page of tasks reads as their state, not as forms.
+  const [open, setOpen] = React.useState(false)
   const enabled = draft.enabled ?? t.enabled
   const every = draft.every ?? String(t.interval_h)
   const hour = draft.hour ?? String(t.hour)
@@ -256,6 +258,13 @@ function ScheduleEdit({
   const dirty = Object.keys(change).length > 0
   const id = `sched-${t.name}`
 
+  if (!open)
+    return (
+      <Button size="xs" variant="ghost" className="self-start" disabled={locked} onClick={() => setOpen(true)}>
+        Change schedule
+      </Button>
+    )
+
   return (
     <form
       className="flex flex-wrap items-end gap-3 border-t pt-3"
@@ -263,12 +272,24 @@ function ScheduleEdit({
         e.preventDefault()
         setSaving(true)
         onSave(t.name, change)
-          .then(() => setDraft({}))
+          .then(() => {
+            setDraft({})
+            setOpen(false)
+          })
           .catch(() => {}) // the failure is already shown; the draft stays for another try
           .finally(() => setSaving(false))
       }}
     >
-      <Switch checked={enabled} onCheckedChange={(v) => setDraft({ ...draft, enabled: v })} disabled={locked || saving} label="Scheduled" />
+      <div className="flex flex-col gap-1 text-small">
+        <span className="text-muted-foreground">Scheduled</span>
+        <Switch
+          className="h-9"
+          checked={enabled}
+          onCheckedChange={(v) => setDraft({ ...draft, enabled: v })}
+          disabled={locked || saving}
+          label="Scheduled"
+        />
+      </div>
       <label className="flex flex-col gap-1 text-small" htmlFor={`${id}-every`}>
         <span className="text-muted-foreground">Every (hours)</span>
         <Input
@@ -300,6 +321,18 @@ function ScheduleEdit({
       </label>
       <Button type="submit" size="sm" variant="secondary" disabled={locked || saving || !dirty || !valid}>
         {saving ? "Saving" : "Save schedule"}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={saving}
+        onClick={() => {
+          setDraft({})
+          setOpen(false)
+        }}
+      >
+        Cancel
       </Button>
     </form>
   )

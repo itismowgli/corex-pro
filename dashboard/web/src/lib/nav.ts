@@ -96,7 +96,6 @@ export const V4_SUBVIEWS: Record<string, { id: string; label: string; legacy: st
   ],
   machine: [
     { id: "now", label: "Now", legacy: "v4machine" },
-    { id: "live", label: "Live", legacy: "overview" },
     { id: "health", label: "Health", legacy: "health" },
     { id: "storage", label: "Storage", legacy: "storage" },
     { id: "network", label: "Network", legacy: "network" },

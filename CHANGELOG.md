@@ -6,6 +6,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Machine and Settings in the new layout no longer repeat each other.**
+  Machine drops its Live tab, which was the classic overview and showed the
+  same problems as Home and the same readings as Now. Health no longer draws
+  a second temperature chart, and System no longer carries the power and
+  stuck-disk cards, which are in Settings, Power. Each maintenance task shows
+  its schedule with a "Change schedule" button, and the form opens only when
+  asked for, with a visible label on its switch and a Cancel.
+- Throttling on the Health page says "1 sample" rather than "1 samples".
+
 ## [v3.60.0] - 2026-12-11
 
 ### Added

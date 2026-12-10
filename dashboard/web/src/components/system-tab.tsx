@@ -1,7 +1,13 @@
-import { IoGuardCard } from "@/components/io-guard-card"
-import { PowerCard } from "@/components/power-card"
-import { Empty, Row, Rows, Section } from "@/components/ui/section"
-import type { IoGuardSettings, Metrics, Port, PowerMode, State } from "@/lib/api"
+import { IoGuardCard } from "@/components/io-guard-card";
+import { PowerCard } from "@/components/power-card";
+import { Empty, Row, Rows, Section } from "@/components/ui/section";
+import type {
+  IoGuardSettings,
+  Metrics,
+  Port,
+  PowerMode,
+  State,
+} from "@/lib/api";
 
 /**
  * What this machine is.
@@ -25,7 +31,7 @@ const COMMANDS: [string, string][] = [
   ["LAN fast path", "corex manage lan-setup"],
   ["Wake-on-LAN state", "corex manage power"],
   ["Automatic restart on a stuck disk", "corex manage io-guard"],
-]
+];
 
 export function SystemTab({
   state,
@@ -35,17 +41,20 @@ export function SystemTab({
   onPower,
   ioGuardBusy,
   onIoGuard,
+  showPower = true,
 }: {
-  state: State | null
-  ports: Port[]
-  metrics: Metrics | null
-  powerBusy: PowerMode | null
-  onPower: (mode: PowerMode) => void
-  ioGuardBusy: boolean
-  onIoGuard: (settings: IoGuardSettings) => void
+  state: State | null;
+  ports: Port[];
+  metrics: Metrics | null;
+  powerBusy: PowerMode | null;
+  onPower: (mode: PowerMode) => void;
+  ioGuardBusy: boolean;
+  onIoGuard: (settings: IoGuardSettings) => void;
+  /** False where power has a place of its own, Settings > Power in the new layout. */
+  showPower?: boolean;
 }) {
-  const port = state?.ssh_port || "22"
-  const v = (s: string | undefined) => s || "unknown"
+  const port = state?.ssh_port || "22";
+  const v = (s: string | undefined) => s || "unknown";
 
   return (
     <div className="flex flex-col gap-6">
@@ -62,12 +71,19 @@ export function SystemTab({
 
         <Section title="Software">
           <Rows>
-            <Row label="CoreX" value={state?.version ? `v${state.version}` : "unknown"} />
+            <Row
+              label="CoreX"
+              value={state?.version ? `v${state.version}` : "unknown"}
+            />
             <Row label="Docker" value={v(state?.docker)} />
             <Row label="Domain" value={v(state?.domain)} />
             <Row
               label="Action agent"
-              value={state?.agent_ok ? "reachable" : state?.agent_error || "unreachable"}
+              value={
+                state?.agent_ok
+                  ? "reachable"
+                  : state?.agent_error || "unreachable"
+              }
               tone={state?.agent_ok ? "ok" : "danger"}
               hint={
                 state?.agent_ok
@@ -82,7 +98,8 @@ export function SystemTab({
       <Section title="SSH">
         {port !== "22" && (
           <p className="text-warn text-small">
-            SSH listens on {port}, not 22. Port 22 is closed, including inside Portainer.
+            SSH listens on {port}, not 22. Port 22 is closed, including inside
+            Portainer.
           </p>
         )}
         <pre className="term bg-muted/40 rounded-lg px-3 py-2">
@@ -90,15 +107,21 @@ export function SystemTab({
         </pre>
       </Section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <PowerCard metrics={metrics} busy={powerBusy} onPower={onPower} />
-        <IoGuardCard data={metrics?.io_guard ?? null} busy={ioGuardBusy} onSave={onIoGuard} />
-      </div>
+      {showPower && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <PowerCard metrics={metrics} busy={powerBusy} onPower={onPower} />
+          <IoGuardCard
+            data={metrics?.io_guard ?? null}
+            busy={ioGuardBusy}
+            onSave={onIoGuard}
+          />
+        </div>
+      )}
 
       <Section title="Direct ports">
         <p className="text-muted-foreground text-small">
-          These bypass Traefik, which is what makes them useful before DNS is set up or when a
-          certificate is the problem.
+          These bypass Traefik, which is what makes them useful before DNS is
+          set up or when a certificate is the problem.
         </p>
         {ports.length === 0 ? (
           <Empty>No service publishes a port of its own.</Empty>
@@ -134,11 +157,13 @@ export function SystemTab({
           {COMMANDS.map(([label, cmd]) => (
             <div key={cmd} className="flex min-w-0 flex-col gap-0.5">
               <span className="text-muted-foreground text-small">{label}</span>
-              <code className="text-foreground truncate font-mono text-small">{cmd}</code>
+              <code className="text-foreground truncate font-mono text-small">
+                {cmd}
+              </code>
             </div>
           ))}
         </div>
       </Section>
     </div>
-  )
+  );
 }

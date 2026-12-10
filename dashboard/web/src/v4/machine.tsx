@@ -9,8 +9,8 @@ import { TimeChart } from "@/v4/chart"
 /**
  * Machine, now: two hours of temperature with the load under it on the same
  * time axis, the disks with their warning levels, and short fact lists. The
- * deeper classic views (live consumers, health report, storage map, network,
- * system) stay as the other tabs of this place.
+ * deeper classic views (health report, storage map, network and
+ * system) stay as the other tabs of this place; power lives in Settings.
  */
 export function MachineNow({ ctx, state }: { ctx: Ctx; state: State | null }) {
   const m = ctx.metrics

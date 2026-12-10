@@ -129,7 +129,7 @@ const EXPECT = {
   "v4/activity": "repair nextcloud failed",
   // A classic section inside a v4 place still renders its own data.
   "v4/machine/storage": "too new to remove",
-  "v4/settings/maintenance": "Save schedule",
+  "v4/settings/maintenance": "Change schedule",
   "v4/machine": "sheds 85 C",
   "v4/settings/power": "Getting it back on",
   "v4/services/updates": "Update everything",

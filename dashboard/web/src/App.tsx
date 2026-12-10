@@ -867,6 +867,7 @@ function Dashboard({
           )}
           {view === "health" && (
             <HealthTab
+              showChart={!v4}
               metrics={overview.data?.metrics ?? null}
               outputs={outputs}
               running={runningAction}
@@ -943,6 +944,7 @@ function Dashboard({
               onPower={runPower}
               ioGuardBusy={ioGuardBusy}
               onIoGuard={saveIoGuard}
+              showPower={!v4}
             />
           )}
           {view === "account" && <AccountTab me={me} refresh={refreshMe} />}
