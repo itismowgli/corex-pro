@@ -51,7 +51,7 @@ export function actionFor(f: LedgerFinding, ctx: Ctx): FindingAction | null {
     }
   if (src === "dpkg")
     return { label: "Copy command", run: () => void navigator.clipboard?.writeText("sudo dpkg --configure -a") }
-  if (src === "thermal") return { label: "Open machine", run: () => ctx.go("machine/live") }
+  if (src === "thermal") return { label: "Open machine", run: () => ctx.go("machine") }
   if (src === "smart" || src === "watchdog") return { label: "Open health", run: () => ctx.go("machine/health") }
   return null
 }

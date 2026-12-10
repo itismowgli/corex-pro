@@ -12,6 +12,7 @@ SERVICE_NAME="immich"
 SERVICE_LABEL="Immich — Photo Backup (replaces Google Photos / iCloud)"
 SERVICE_CATEGORY="storage"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="backup-first"
 SERVICE_NEEDS_DOMAIN=true
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=2048

@@ -25,7 +25,7 @@ import { LogsDialog } from "@/components/logs-dialog"
 import { NetworkTab } from "@/components/network-tab"
 import { ServicesTab } from "@/components/services-tab"
 import { StorageTab } from "@/components/storage-tab"
-import { MaintenanceTab } from "@/components/maintenance-tab"
+import { MaintenanceTab, type ScheduleChange } from "@/components/maintenance-tab"
 import { useStepup } from "@/components/stepup-dialog"
 import { SystemTab } from "@/components/system-tab"
 import { Badge } from "@/components/ui/badge"
@@ -42,6 +42,9 @@ import { PlaceHeader } from "@/v4/common"
 import { Home } from "@/v4/home"
 import { Services } from "@/v4/services"
 import { Activity } from "@/v4/activity"
+import { MachineNow } from "@/v4/machine"
+import { PowerCard } from "@/components/power-card"
+import { IoGuardCard } from "@/components/io-guard-card"
 import {
   api,
   auth,
@@ -214,7 +217,7 @@ function Dashboard({
   dark: boolean
   toggleTheme: () => void
 }) {
-  const [tab, setTab] = React.useState(() => location.hash.replace("#", "") || "overview")
+  const [tab, setTab] = React.useState(() => location.hash.replace("#", "") || "v4/home")
   const [job, setJob] = React.useState<Job | null>(null)
   // Which service is mid-action, so its own card shows it, and which box-wide
   // command is running, so its panel does.
@@ -316,7 +319,19 @@ function Dashboard({
     })
   }
 
-  const runService = async (svc: Service, action: ServiceAction) => {
+  const runService = async (svc: Pick<Service, "name" | "label">, action: ServiceAction) => {
+    // Remove asks for step-up on the server, so it goes through guard(),
+    // which collects a factor and runs the same call again.
+    if (action === "remove") {
+      void guard(`Removing ${svc.label}`, async () => {
+        const started = await api.act(svc.name, action)
+        setJobOwner(null)
+        setJob(started)
+        if (started.state === "running") setBusy(svc.name)
+        else void services.refresh()
+      }).catch((e) => fail(`remove ${svc.name}`, e))
+      return
+    }
     setBusy(svc.name)
     setJobOwner(null)
     setJob({ id: "", state: "running", label: `${action} ${svc.name}`, output: "" })
@@ -399,6 +414,16 @@ function Dashboard({
       }
     }).catch((e) => fail("automatic restart", e))
   }
+
+  // Behind step-up like the guard: the schedule decides when backups and upgrades run.
+  const saveSchedule = (task: string, change: ScheduleChange) =>
+    guard(`Changing the ${task} schedule`, async () => {
+      await api.maintenanceSchedule(task, change)
+      await overview.refresh()
+    }).catch((e) => {
+      fail(`${task} schedule`, e)
+      throw e
+    })
 
   // Box-wide commands: health, watchdog, network-check, route-list, doctor,
   // cleanup and update-all. Their output lands in the panel that asked.
@@ -762,7 +787,7 @@ function Dashboard({
         <main
           id="content"
           tabIndex={-1}
-          className="mx-auto flex w-full max-w-[90rem] flex-col gap-4 p-3 outline-none sm:p-5"
+          className={`mx-auto flex w-full max-w-[90rem] flex-col gap-4 p-3 outline-none sm:p-5 ${v4 ? "pb-20 md:pb-5" : ""}`}
         >
           {!v4 ? (
             <PageHeader title={navLabel(tab, me?.auth_enabled)} />
@@ -899,7 +924,15 @@ function Dashboard({
               running={runningAction}
               locked={locked}
               onRun={runMaintenance}
+              onSchedule={v4 ? saveSchedule : undefined}
             />
+          )}
+          {view === "v4machine" && <MachineNow ctx={ctx} state={state.data} />}
+          {view === "v4power" && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <PowerCard metrics={overview.data?.metrics ?? null} busy={powerBusy} onPower={runPower} />
+              <IoGuardCard data={overview.data?.metrics?.io_guard ?? null} busy={ioGuardBusy} onSave={saveIoGuard} />
+            </div>
           )}
           {view === "system" && (
             <SystemTab
@@ -935,6 +968,30 @@ function Dashboard({
           </footer>
         </main>
       </div>
+
+      {/* On a phone the v4 places are a bottom bar, in reach of a thumb.
+          Settings stays in the menu, which is a place visited rarely. */}
+      {v4 && (
+        <nav aria-label="Places" className="bg-card fixed inset-x-0 bottom-0 z-30 flex border-t md:hidden">
+          {navItems(me?.auth_enabled, true)
+            .filter((i) => i.id !== "v4/settings")
+            .map((i) => {
+              const active = tab === i.id || tab.startsWith(`${i.id}/`)
+              return (
+                <button
+                  key={i.id}
+                  type="button"
+                  onClick={() => go(i.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-micro ${active ? "text-foreground" : "text-muted-foreground"}`}
+                >
+                  <i.icon className="size-5" aria-hidden />
+                  {i.label}
+                </button>
+              )
+            })}
+        </nav>
+      )}
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
 

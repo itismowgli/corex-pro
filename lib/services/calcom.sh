@@ -53,6 +53,7 @@ SERVICE_NAME="calcom"
 SERVICE_LABEL="Cal.com — Scheduling & Booking Links (replaces Calendly)"
 SERVICE_CATEGORY="productivity"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="backup-first"
 SERVICE_NEEDS_DOMAIN=true
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=3072

@@ -75,3 +75,10 @@ const moduleStatusTTL = 5 * time.Second
 // and host memory remain live at five seconds; container rankings refresh at
 // this slower cadence, which is enough to spot sustained consumers.
 const dockerStatsTTL = 30 * time.Second
+
+// reset drops the cached value, so the next get calls fn.
+func (c *ttlCache) reset() {
+	c.mu.Lock()
+	c.val = nil
+	c.mu.Unlock()
+}

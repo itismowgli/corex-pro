@@ -113,6 +113,15 @@ def signals(m, now=None):
     for d in m.get("disks") or []:
         if d.get("pct", 0) >= 90:
             out.append(("disk:" + d["path"], "%s is %s%% full" % (d["label"], d["pct"]), "Run cleanup"))
+    # Only manual-policy services: the others update themselves at night.
+    for svc, row in sorted((m.get("updates") or {}).items()):
+        row = row or {}
+        if row.get("policy") != "manual" or row.get("state") not in ("update", "newer-release"):
+            continue
+        newer = next((i["newer"] for i in row.get("images") or [] if i.get("newer")), "")
+        out.append(("update:" + svc,
+                    "A new version needs you to start it" + (": %s" % newer if newer else ""),
+                    "Update"))
     latest = {}
     for w in m.get("watchdog") or []:          # newest first
         if w.get("level") != "down":

@@ -5,7 +5,10 @@ import { Segmented } from "@/components/ui/segmented"
 import { bytes } from "@/lib/format"
 import type { CatalogueEntry, ContainerRow, Service, ServiceUpdate } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { api } from "@/lib/api"
+import { usePoll } from "@/lib/use-poll"
 import { Dot, Empty, PlaceHeader, type Ctx, type Tone } from "@/v4/common"
+import { TimeChart } from "@/v4/chart"
 import { EventRow } from "@/v4/activity"
 
 type Filter = "all" | "needs" | "update" | "sleeping" | "off" | "absent"
@@ -142,7 +145,7 @@ export function Services({
       <div className="grid gap-4 lg:grid-cols-5">
         <div className={cn("bg-card min-w-0 rounded-lg border", chosen ? "lg:col-span-3" : "lg:col-span-5")}>
           {filter === "absent" ? (
-            <NotInstalled entries={absent.filter(match)} />
+            <NotInstalled entries={absent.filter(match)} ctx={ctx} />
           ) : rows.length === 0 ? (
             <Empty>{ctx.services.length ? "No service matches" : "No services reported yet"}</Empty>
           ) : (
@@ -221,32 +224,35 @@ export function Services({
   )
 }
 
-function NotInstalled({ entries }: { entries: CatalogueEntry[] }) {
+function NotInstalled({ entries, ctx }: { entries: CatalogueEntry[]; ctx: Ctx }) {
   if (!entries.length) return <Empty>Everything CoreX offers is installed</Empty>
   return (
     <ul>
-      {entries.map((c) => {
-        const cmd = `sudo corex manage add ${c.name}`
-        return (
-          <li key={c.name} className="flex flex-wrap items-start gap-3 border-b px-3 py-2.5 last:border-0">
-            <div className="min-w-0 flex-1">
-              <p className="text-body font-medium">{c.label.split(" — ")[0]}</p>
-              <p className="text-muted-foreground text-small">
-                {c.description} About {c.ram_mb} MB of memory and {c.disk_gb} GB of disk
-                {c.needs_domain ? ", and it needs a domain." : "."}
-              </p>
-            </div>
-            <Button size="xs" variant="outline" title={cmd} onClick={() => void navigator.clipboard?.writeText(cmd)}>
-              Copy install command
-            </Button>
-          </li>
-        )
-      })}
+      {entries.map((c) => (
+        <li key={c.name} className="flex flex-wrap items-start gap-3 border-b px-3 py-2.5 last:border-0">
+          <div className="min-w-0 flex-1">
+            <p className="text-body font-medium">{c.label.split(" — ")[0]}</p>
+            <p className="text-muted-foreground text-small">
+              {c.description} About {c.ram_mb} MB of memory and {c.disk_gb} GB of disk
+              {c.needs_domain ? ", and it needs a domain." : "."}
+            </p>
+          </div>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={ctx.locked || ctx.busy === c.name}
+            title={`Runs sudo corex manage add ${c.name}`}
+            onClick={() => ctx.runService(c, "add")}
+          >
+            {ctx.busy === c.name ? "Installing" : "Install"}
+          </Button>
+        </li>
+      ))}
     </ul>
   )
 }
 
-type Tab = "overview" | "history"
+type Tab = "overview" | "metrics" | "history"
 
 function ServicePane({
   s,
@@ -263,6 +269,7 @@ function ServicePane({
 }) {
   const [tab, setTab] = React.useState<Tab>("overview")
   const [confirmOff, setConfirmOff] = React.useState(false)
+  const [confirmRemove, setConfirmRemove] = React.useState(false)
   // Below the list on a narrow screen, where a tap would otherwise open
   // something off screen and read as nothing happening.
   const pane = React.useRef<HTMLElement>(null)
@@ -315,6 +322,16 @@ function ServicePane({
         ) : (
           <Button size="xs" variant="ghost" disabled={ctx.locked} onClick={() => setConfirmOff(true)}>Switch off</Button>
         )}
+        {confirmRemove ? (
+          <>
+            <Button size="xs" variant="destructive" disabled={ctx.locked} onClick={() => { setConfirmRemove(false); ctx.runService(s, "remove") }}>
+              Remove, keep its data
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => setConfirmRemove(false)}>Keep it installed</Button>
+          </>
+        ) : (
+          <Button size="xs" variant="ghost" disabled={ctx.locked} onClick={() => setConfirmRemove(true)}>Remove</Button>
+        )}
       </div>
       {working && <p className="text-muted-foreground text-small">Working on it. The result appears at the top of the page.</p>}
 
@@ -325,6 +342,7 @@ function ServicePane({
         onChange={setTab}
         options={[
           { value: "overview", label: "Overview" },
+          { value: "metrics", label: "Metrics" },
           { value: "history", label: "History", count: history.length },
         ]}
       />
@@ -385,6 +403,8 @@ function ServicePane({
             </table>
           )}
         </div>
+      ) : tab === "metrics" ? (
+        <Metrics key={s.name} name={s.name} />
       ) : history.length === 0 ? (
         <Empty>Nothing recorded for {s.label} yet</Empty>
       ) : (
@@ -395,5 +415,28 @@ function ServicePane({
         </ul>
       )}
     </aside>
+  )
+}
+
+/** CPU and memory for the last two hours, summed over the service's containers. */
+function Metrics({ name }: { name: string }) {
+  const { data, error } = usePoll(() => api.serviceSeries(name), 60_000)
+  if (error) return <Empty>Metrics are not available: {error}</Empty>
+  if (!data) return <Empty>Loading</Empty>
+  const pts = data.points
+  if (pts.length < 2)
+    return <Empty>Sampled every {data.every_s}s since the dashboard started. The chart appears after two samples.</Empty>
+  return (
+    <div className="flex flex-col gap-4">
+      <TimeChart label="CPU" unit="%" min={0} height="h-28" points={pts.map((p) => ({ t: p.t, v: p.cpu_percent }))} />
+      <TimeChart
+        label="Memory"
+        unit=""
+        min={0}
+        height="h-28"
+        format={(v) => bytes(v)}
+        points={pts.map((p) => ({ t: p.t, v: p.mem_bytes }))}
+      />
+    </div>
   )
 }

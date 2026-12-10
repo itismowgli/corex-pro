@@ -8,7 +8,8 @@
 #   status              Show health status of all installed services
 #   list                List installed vs available services
 #   add <service>       Install a service that was skipped during setup
-#   remove <service>    Stop and remove a service (prompts about data)
+#   remove <service>    Stop and remove a service (prompts about data;
+#                       --yes, --delete-data)
 #   enable <service>    Start a disabled service
 #   disable <service>   Stop a service without removing data
 #   update <service>    Pull latest image + restart a specific service
@@ -347,6 +348,35 @@ cmd_list() {
 
 # ── add ───────────────────────────────────────────────────────────────────────
 
+# Top-level directories under the two roots, one path per line.
+_top_dirs() {
+    { find "${DATA_ROOT:?}" "${DOCKER_ROOT:?}" -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true; } | sort
+}
+
+# Undo a failed add. The compose file is only deleted when its directory is new
+# in this run (a half-written file is not worth keeping, and an existing
+# directory may hold another install's data); rmdir only ever removes an empty
+# directory.
+_add_rollback() {
+    local svc="$1" fw_ran="$2" dirs_before="$3" d
+    local compose="${DOCKER_ROOT}/${svc}/docker-compose.yml"
+    if [[ -f "$compose" ]]; then
+        docker compose -f "$compose" down >/dev/null 2>&1 \
+            || log_warning "Could not stop the ${svc} containers. Check: docker compose -f ${compose} ps"
+        grep -qxF "${DOCKER_ROOT}/${svc}" <<< "$dirs_before" || rm -f "$compose"
+    fi
+    if [[ "$fw_ran" == "true" && -n "${SERVICE_FIREWALL_SPECS[*]:-}" ]]; then
+        ufw_revoke "${SERVICE_FIREWALL_SPECS[@]}"
+    fi
+    while IFS= read -r d; do
+        [[ -n "$d" ]] && ! grep -qxF "$d" <<< "$dirs_before" && rmdir "$d" 2>/dev/null
+    done < <(_top_dirs)
+    if state_service_is_installed "$svc"; then
+        state_service_removed "$svc"
+    fi
+    return 0
+}
+
 cmd_add() {
     local svc="${1:-}"
     [[ -z "$svc" ]] && { echo "Usage: corex-manage add <service>"; exit 1; }
@@ -357,10 +387,21 @@ cmd_add() {
     fi
 
     log_step "Adding service: ${svc}"
-    _run_service_fn "$svc" "dirs"
-    _run_service_fn "$svc" "firewall"
-    if ! _run_service_fn "$svc" "deploy"; then
-        log_error "${svc} was not deployed. Look above for why."
+    # Top-level directories present before this run, so a failure removes only
+    # what it created.
+    local dirs_before fw_ran=false failed=""
+    dirs_before=$(_top_dirs)
+    _run_service_fn "$svc" "dirs" || failed="dirs"
+    if [[ -z "$failed" ]]; then
+        fw_ran=true
+        _run_service_fn "$svc" "firewall" || failed="firewall"
+    fi
+    if [[ -z "$failed" ]]; then
+        _run_service_fn "$svc" "deploy" || failed="deploy"
+    fi
+    if [[ -n "$failed" ]]; then
+        _add_rollback "$svc" "$fw_ran" "$dirs_before"
+        log_error "${svc}: ${failed} failed. Rolled back: containers stopped, firewall rules revoked, empty directories removed, state left as not installed."
     fi
 
     # Register whatever reachability checks the module declares, so a service
@@ -385,47 +426,99 @@ cmd_add() {
 
 # ── remove ────────────────────────────────────────────────────────────────────
 
+# Whether the last good backup is within 26 hours. Prints when it ran, and
+# returns non-zero when it is older, missing, or unreadable.
+_backup_recent() {
+    local state="${COREX_MAINT_STATE:-/var/lib/corex/maintenance.json}" last
+    last=$(python3 - "$state" << 'BKEOF' 2>/dev/null
+import json, sys
+try:
+    row = json.load(open(sys.argv[1])).get("tasks", {}).get("backup", {})
+    print(int(row.get("last", 0)) if row.get("state") == "ok" else 0)
+except Exception:
+    print(0)
+BKEOF
+)
+    last="${last:-0}"
+    if (( last == 0 )); then
+        log_warning "No successful backup is recorded."
+        return 1
+    fi
+    log_info "Last good backup: $(date -d "@${last}" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "epoch ${last}")"
+    (( $(date +%s) - last <= 26 * 3600 ))
+}
+
 cmd_remove() {
-    local svc="${1:-}"
-    [[ -z "$svc" ]] && { echo "Usage: corex-manage remove <service>"; exit 1; }
+    local svc="" yes=false del_data=false a
+    for a in "$@"; do
+        case "$a" in
+            --yes|-y)      yes=true ;;
+            --delete-data) del_data=true ;;
+            -*) echo "Unknown option: ${a}"; exit 1 ;;
+            *)  [[ -z "$svc" ]] && svc="$a" ;;
+        esac
+    done
+    [[ -z "$svc" ]] && { echo "Usage: corex-manage remove <service> [--yes] [--delete-data]"; exit 1; }
 
     if ! state_service_is_installed "$svc"; then
         log_warning "${svc} is not currently installed."
         return 0
     fi
 
-    echo ""
-    echo -e "${YELLOW}Remove ${svc}?${NC}"
-    echo "This will stop and remove the containers."
-    read -r -p "Also DELETE all data for ${svc}? (y/N): " del_data
-    read -r -p "Confirm removal of ${svc}? (y/N): " confirm
-    [[ "$confirm" != "y" && "$confirm" != "Y" ]] && { echo "Aborted."; return 0; }
+    if [[ "$yes" != "true" && ! -t 0 ]]; then
+        log_error "Refusing to remove ${svc} without a terminal. Pass --yes to confirm (add --delete-data to delete its data)."
+    fi
 
-    _run_service_fn "$svc" "destroy"
+    if [[ "$del_data" == "true" ]] && ! _backup_recent; then
+        log_error "Refusing --delete-data: no good backup in the last 26 hours. Run: sudo corex manage maintenance run backup"
+    fi
+
+    if [[ "$yes" != "true" ]]; then
+        echo ""
+        echo -e "${YELLOW}Remove ${svc}?${NC}"
+        echo "This will stop and remove the containers."
+        local ans
+        if [[ "$del_data" != "true" ]]; then
+            read -r -p "Also DELETE all data for ${svc}? (y/N): " ans
+            if [[ "$ans" == "y" || "$ans" == "Y" ]]; then
+                _backup_recent || log_error "Refusing to delete data: no good backup in the last 26 hours. Run: sudo corex manage maintenance run backup"
+                del_data=true
+            fi
+        fi
+        read -r -p "Confirm removal of ${svc}? (y/N): " ans
+        [[ "$ans" != "y" && "$ans" != "Y" ]] && { echo "Aborted."; return 0; }
+    fi
+
+    # Checked here, not in _run_service_fn, which only warns for its other
+    # callers: a module with no destroy would otherwise report a removal that
+    # stopped nothing.
+    local module="${SCRIPT_DIR}/lib/services/${svc}.sh"
+    [[ -f "$module" ]] || log_error "Unknown service: ${svc}. No module found at ${module}"
+    # shellcheck disable=SC1090
+    source "$module"
+    declare -f "${svc}_destroy" &>/dev/null \
+        || log_error "${svc}.sh has no ${svc}_destroy function, so nothing was removed."
+    "${svc}_destroy" || log_error "${svc}_destroy failed, so ${svc} is still marked installed."
 
     # Close the ports the service opened. No <svc>_destroy ever did this, so
     # removing a service left its rules in place permanently: uninstalling
     # Stalwart left five mail ports open to the internet with nothing
     # listening behind them.
-    local module="${SCRIPT_DIR}/lib/services/${svc}.sh"
-    if [[ -f "$module" ]]; then
-        # shellcheck disable=SC1090
-        source "$module"
-        if [[ -n "${SERVICE_FIREWALL_SPECS[*]:-}" ]]; then
-            ufw_revoke "${SERVICE_FIREWALL_SPECS[@]}"
-            log_success "Revoked ${#SERVICE_FIREWALL_SPECS[@]} firewall rule(s) for ${svc}."
-        fi
+    if [[ -n "${SERVICE_FIREWALL_SPECS[*]:-}" ]]; then
+        ufw_revoke "${SERVICE_FIREWALL_SPECS[@]}"
+        log_success "Revoked ${#SERVICE_FIREWALL_SPECS[@]} firewall rule(s) for ${svc}."
     fi
 
-    if [[ "$del_data" == "y" || "$del_data" == "Y" ]]; then
+    if [[ "$del_data" == "true" ]]; then
         log_warning "Deleting data directories for ${svc}..."
-        # Exact path only — no glob to prevent accidental deletion of related services
-        # (e.g. removing 'nextcloud' must NOT delete 'nextcloud-db' or 'nextcloud-redis')
-        rm -rf "${DATA_ROOT:?}/${svc}" 2>/dev/null || true
-        rm -rf "${DOCKER_ROOT:?}/${svc}" 2>/dev/null || true
+        # Exact path only: no glob, so removing 'nextcloud' cannot delete
+        # 'nextcloud-db' or 'nextcloud-redis'.
+        rm -rf "${DATA_ROOT:?}/${svc}" "${DOCKER_ROOT:?}/${svc}" \
+            || log_error "Could not delete the data for ${svc}. The service is stopped; check ${DATA_ROOT}/${svc} and ${DOCKER_ROOT}/${svc}."
         log_success "Data deleted."
     fi
 
+    state_service_removed "$svc"
     log_success "${svc} removed."
 }
 
@@ -870,6 +963,201 @@ _update_single() {
     fi
     _update_recheck "$svc"
     return 0
+}
+
+# ── auto-update ───────────────────────────────────────────────────────────────
+
+# The update policy a module declares. Undeclared is manual.
+_service_update_policy() {
+    local p
+    p="$(sed -n 's/^SERVICE_UPDATE_POLICY="\([a-z-]*\)".*/\1/p' \
+         "${SCRIPT_DIR}/lib/services/${1}.sh" 2>/dev/null | head -1)"
+    echo "${p:-manual}"
+}
+
+# The cached update state for a service ("update", "stale-tag", "current"...).
+# Reads the cache only, so the nightly run never waits on a registry.
+_autoupdate_state() {
+    python3 - "$1" "${SCRIPT_DIR}/agent" <<'PYEOF' 2>/dev/null || true
+import sys
+sys.path.insert(0, "/usr/local/lib/corex")
+sys.path.insert(1, sys.argv[2])
+try:
+    import corex_updates as u
+    print((u._read_cache().get("services", {}).get(sys.argv[1]) or {}).get("state", ""))
+except Exception:
+    pass
+PYEOF
+}
+
+# One events.log line. A failed write never fails the run.
+_autoupdate_event() {
+    python3 - "$@" <<'PYEOF' >/dev/null 2>&1 || true
+import sys
+sys.path.insert(0, "/usr/local/lib/corex")
+import corex_ledger as cl
+svc, result, detail = sys.argv[1:4]
+cl.event("update", svc, result, actor="schedule", detail=detail[:400])
+PYEOF
+    return 0
+}
+
+# One docker inspect over every container of a service, in the given format.
+_autoupdate_inspect() {
+    local ids
+    ids="$(docker compose -f "$1" ps -aq 2>/dev/null)"
+    [[ -n "$ids" ]] || return 0
+    # shellcheck disable=SC2086
+    docker inspect -f "$2" $ids 2>/dev/null
+}
+
+# "container-id|image-ref|image-id" for every container of a service.
+_autoupdate_images() { _autoupdate_inspect "$1" '{{.Id}}|{{.Config.Image}}|{{.Image}}'; }
+
+# "container-id restart-count" for every container of a service.
+_autoupdate_restarts() { _autoupdate_inspect "$1" '{{.Id}} {{.RestartCount}}'; }
+
+# Succeeds while the service is healthy and no container restarted since the
+# baseline. A container that exited 0 is a one-shot (a migration), not a
+# failure. On failure it prints "<container id or empty>|<reason>".
+_autoupdate_healthy() {
+    local svc="$1" compose="$2" baseline="$3" cid count st ec was
+    if [[ "$(_run_service_fn "$svc" status 2>/dev/null | tail -1)" != "HEALTHY" ]]; then
+        echo "|the service does not report HEALTHY"; return 1
+    fi
+    while read -r cid count st ec; do
+        [[ -n "$cid" ]] || continue
+        if [[ "$st" == "restarting" || ( "$st" != "running" && "$ec" != "0" ) ]]; then
+            echo "${cid}|a container is ${st} (exit ${ec})"; return 1
+        fi
+        was="$(awk -v c="$cid" '$1==c{print $2}' <<< "$baseline")"
+        if [[ -n "$was" && "$count" != "$was" ]]; then
+            echo "${cid}|a container restarted"; return 1
+        fi
+    done < <(_autoupdate_inspect "$compose" '{{.Id}} {{.RestartCount}} {{.State.Status}} {{.State.ExitCode}}')
+    return 0
+}
+
+cmd_auto_update() {
+    local dry_run=false arg
+    for arg in "$@"; do
+        case "$arg" in
+            --dry-run) dry_run=true ;;
+            --help|-h) echo "Usage: corex manage auto-update [--dry-run]"; return 0 ;;
+            *) echo "Unknown auto-update option: $arg" >&2; return 2 ;;
+        esac
+    done
+    # shortcut: pins in the modules still move only with a CoreX update, so
+    # this applies new images for the tags the compose file already names.
+    local watch="${COREX_AUTOUPDATE_WATCH_S:-600}" poll="${COREX_AUTOUPDATE_POLL_S:-30}"
+    local backup="${COREX_BACKUP_BIN:-/usr/local/bin/corex-backup.sh}"
+    local bad=0 backup_state="" svc policy state compose
+
+    log_step "Automatic updates"
+    while IFS= read -r svc; do
+        [[ -n "$svc" ]] || continue
+        state_service_is_enabled "$svc" || continue
+        policy="$(_service_update_policy "$svc")"
+        [[ "$policy" == "auto" || "$policy" == "backup-first" ]] || continue
+        state="$(_autoupdate_state "$svc")"
+        # stale-tag means the tag stopped moving, so a pull would change nothing.
+        [[ "$state" == "update" ]] || continue
+        compose="${DOCKER_ROOT}/${svc}/docker-compose.yml"
+        [[ -f "$compose" ]] || continue
+        # Only a service that is healthy now: one asleep or already failing
+        # would read as a broken update and be rolled back for nothing.
+        if [[ "$(_run_service_fn "$svc" status 2>/dev/null | tail -1)" != "HEALTHY" ]]; then
+            log_info "${svc}: not healthy before the update, left for a person"
+            continue
+        fi
+        if [[ "$dry_run" == "true" ]]; then
+            log_info "${svc}: would update (policy ${policy}, state ${state})"
+            continue
+        fi
+
+        if [[ "$policy" == "backup-first" ]]; then
+            # A whole backup run, because the backup script has no
+            # per-service mode. Run once and reused for every service.
+            if [[ -z "$backup_state" ]]; then
+                backup_state=failed
+                if [[ -x "$backup" ]] && (
+                    export GOMAXPROCS=2 HOME=/var/lib/corex RESTIC_CACHE_DIR=/var/lib/corex/restic-cache
+                    mkdir -p "$RESTIC_CACHE_DIR"
+                    nice -n 19 ionice -c 3 "$backup" >/dev/null 2>&1
+                ); then backup_state=ok; fi
+            fi
+            if [[ "$backup_state" != "ok" ]]; then
+                log_warning "${svc}: backup failed, update skipped"
+                _autoupdate_event "$svc" skipped "the backup before the update failed"
+                continue
+            fi
+        fi
+
+        local before; before="$(_autoupdate_images "$compose")"
+        # The update may regenerate the compose file with new pins, so the
+        # rollback needs the old one to put the old refs back.
+        cp -p "$compose" "${compose}.pre-update"
+        if ! _update_single "$svc"; then
+            log_warning "${svc}: update did not complete, rolling back"
+            if _autoupdate_rollback "$svc" "$compose" "$before"; then
+                _autoupdate_event "$svc" failed "the update command failed; previous images restored"
+            else
+                _autoupdate_event "$svc" rollback-failed "the update command failed and the previous images could not all be restored"
+            fi
+            bad=1; continue
+        fi
+
+        local baseline reason="" waited=0 fail_cid=""
+        baseline="$(_autoupdate_restarts "$compose")"
+        # A crash or a restart fails at once. Not yet HEALTHY is allowed while
+        # the service starts, and fails only if it is still so when the watch ends.
+        while :; do
+            if reason="$(_autoupdate_healthy "$svc" "$compose" "$baseline")"; then
+                reason=""
+            elif [[ -n "${reason%%|*}" ]]; then
+                break
+            fi
+            (( waited >= watch )) && break
+            sleep "$poll"; waited=$(( waited + poll ))
+        done
+        if [[ -z "$reason" ]]; then
+            log_success "${svc}: updated and healthy after ${watch}s"
+            _autoupdate_event "$svc" ok "healthy for ${watch}s after the update"
+            rm -f "${compose}.pre-update"
+            continue
+        fi
+        fail_cid="${reason%%|*}"; reason="${reason#*|}"
+        log_warning "${svc}: ${reason}, rolling back"
+        local logs=""
+        [[ -n "$fail_cid" ]] && logs="$(docker logs --tail 20 "$fail_cid" 2>&1)"
+        [[ -z "$logs" ]] || echo "$logs"
+        if _autoupdate_rollback "$svc" "$compose" "$before"; then
+            _autoupdate_event "$svc" rolled-back "${reason}. ${logs//$'\n'/ | }"
+        else
+            _autoupdate_event "$svc" rollback-failed "${reason}, and the previous images could not all be restored. ${logs//$'\n'/ | }"
+        fi
+        bad=1
+    done < <(state_list_installed)
+    return "$bad"
+}
+
+# Put back the previous compose file and each container's previous image under
+# its tag, then recreate. Fails when any image or the recreate could not be restored.
+_autoupdate_rollback() {
+    local svc="$1" compose="$2" before="$3" cid ref id rc=0
+    [[ -f "${compose}.pre-update" ]] && mv -f "${compose}.pre-update" "$compose"
+    while IFS='|' read -r cid ref id; do
+        [[ -n "$ref" && -n "$id" ]] || continue
+        if ! docker tag "$id" "$ref" 2>/dev/null; then
+            log_warning "${svc}: the previous image for ${ref} is gone, it cannot be restored"
+            rc=1
+        fi
+    done <<< "$before"
+    if ! compose_up_enabled "$svc" "$compose" --force-recreate >/dev/null 2>&1; then
+        log_warning "${svc}: could not recreate the containers after the rollback"
+        rc=1
+    fi
+    return "$rc"
 }
 
 # ── storage ───────────────────────────────────────────────────────────────────
@@ -1778,6 +2066,18 @@ cmd_lan_setup() {
             python3 -c "import sys,json; d=json.load(sys.stdin); print('\n'.join(d.get('user_rules',[])))" \
             2>/dev/null || echo "")
 
+        # Keep the rules as they are now. set_rules replaces all of them, so
+        # a failure halfway would otherwise lose the owner's custom filters.
+        local rules_backup restore_json
+        rules_backup="/var/lib/corex/adguard-rules-$(date +%Y%m%d-%H%M%S).txt"
+        mkdir -p /var/lib/corex
+        ( umask 077; printf '%s\n' "$existing_rules" > "$rules_backup" )
+        log_info "Current AdGuard rules saved to ${rules_backup}"
+        restore_json=$(python3 -c "
+import sys, json
+print(json.dumps({'rules': [l for l in open(sys.argv[1]).read().split('\n') if l.strip()]}))" \
+            "$rules_backup" 2>/dev/null || echo "")
+
         # Build the new rules list (preserve existing + add ours if not already present)
         local new_rules="${existing_rules}"
         if ! echo "$existing_rules" | grep -qF "$svcb_rule"; then
@@ -1805,6 +2105,18 @@ print(json.dumps({'rules': lines}))" 2>/dev/null)
             if [[ "$set_code" == "200" ]]; then
                 log_success "SVCB/HTTPS DNS records blocked."
             else
+                if [[ -n "$restore_json" ]]; then
+                    local restore_code
+                    restore_code=$(_ag_curl -o /dev/null -w "%{http_code}" \
+                        -X POST "${AG_URL}/control/filtering/set_rules" \
+                        -H "Content-Type: application/json" \
+                        -d "$restore_json" 2>/dev/null || echo "000")
+                    if [[ "$restore_code" == "200" ]]; then
+                        log_warning "Rule update failed, the previous rules were put back (copy: ${rules_backup})."
+                    else
+                        log_warning "Rule update failed and the previous rules could not be restored automatically. They are in ${rules_backup}."
+                    fi
+                fi
                 log_warning "Could not set filtering rules (HTTP ${set_code}). Add manually:"
                 echo "    AdGuard UI → Filters → Custom filtering rules → Add:"
                 echo "    ${svcb_rule}"
@@ -2948,6 +3260,11 @@ cmd_lan_only() {
                 log_warning "  ${r}: could not regenerate, run: corex manage repair ${svc}"
             fi
         done
+        # Kuma probes the public hostname, which a LAN-only router answers
+        # with 403, so its accepted codes change with this list.
+        if [[ -f "${DATA_ROOT}/uptime-kuma/kuma.db" ]]; then
+            kuma_seed_http_monitors || log_warning "Could not update the Uptime Kuma checks. Run: corex manage kuma-seed"
+        fi
     }
 
     case "$sub" in
@@ -3012,8 +3329,8 @@ cmd_maintenance() {
                 || log_error "Not installed. Run: corex manage maintenance setup"
             if [[ -n "${1:-}" ]]; then
                 case "$1" in
-                    backup|cleanup|timemachine|os-upgrade) ;;
-                    *) log_error "Unknown task: $1 (backup, cleanup, timemachine, os-upgrade)" ;;
+                    backup|autoupdate|cleanup|timemachine|os-upgrade) ;;
+                    *) log_error "Unknown task: $1 (backup, autoupdate, cleanup, timemachine, os-upgrade)" ;;
                 esac
                 log_info "Running ${1} now, whether or not it is due"
                 /usr/local/bin/corex-maintenance.sh "$1"
@@ -3615,6 +3932,9 @@ Commands:
   mail-setup          Configure Nextcloud outbound SMTP (relay; e.g. Gmail app password)
   storage             Show disk usage breakdown (OS disk, SSD, per-service)
   cold [status|enable|disable] [portainer]  Opt-in wake-on-access
+  auto-update [--dry-run]
+                      Apply new images to services whose module allows it, watch
+                      each for ten minutes and roll back on failure
   cleanup [--dry-run] [--docker-only]
                       Remove unused images and old build cache; optionally skip host cleanup
   lan-setup           Configure LAN fast-path for direct local network access
@@ -3760,6 +4080,7 @@ main() {
         cold)         source "${SCRIPT_DIR}/lib/cold.sh"; cold_manage "$@" ;;
         cleanup)      cmd_cleanup "$@" ;;
         update-everything) update_locked_exec_run "Update everything" cmd_update_everything ;;
+        auto-update)  if [[ " $* " == *" --dry-run "* ]]; then cmd_auto_update "$@"; else update_session_run "Automatic update" cmd_auto_update "$@"; fi ;;
         lan-setup)    cmd_lan_setup ;;
         network-tune)  cmd_network_tune ;;
         network-check) cmd_network_check ;;

@@ -37,7 +37,8 @@ export type State = {
   agent_error: string
 }
 
-export type ServiceAction = "start" | "stop" | "restart" | "repair" | "update"
+// add installs a module that is not installed; remove keeps its data and asks for step-up.
+export type ServiceAction = "start" | "stop" | "restart" | "repair" | "update" | "add" | "remove"
 
 export type Job = {
   id: string
@@ -511,6 +512,7 @@ export type MaintenanceTaskName =
   | "timemachine"
   | "updates"
   | "os-upgrade"
+  | "autoupdate"
 
 export type Maintenance = {
   installed: boolean
@@ -680,4 +682,12 @@ export const api = {
   findings: () => req<{ findings: LedgerFinding[] }>("/api/ledger/findings").then((r) => r.findings ?? []),
   events: () => req<{ events: LedgerEvent[] }>("/api/ledger/events").then((r) => r.events ?? []),
   jobs: () => req<{ jobs: LedgerJob[] }>("/api/ledger/jobs").then((r) => r.jobs ?? []),
+  /** Two hours of CPU and memory for one service, sampled each minute by the dashboard. */
+  serviceSeries: (service: string) =>
+    req<{ every_s: number; points: { t: number; cpu_percent: number; mem_bytes: number }[] }>(
+      `/api/service-series/${encodeURIComponent(service)}`
+    ),
+  // Behind step-up: the schedule decides when backups and upgrades run.
+  maintenanceSchedule: (task: string, change: { enabled?: boolean; interval_h?: number; hour?: number | "*" }) =>
+    post<{ ok: boolean; output: string }>("/api/maintenance-schedule", { task, ...change }),
 }

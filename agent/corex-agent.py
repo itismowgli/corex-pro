@@ -107,6 +107,11 @@ ACTIONS = {
     "restart": (["restart"],           True,  True),
     "repair":  (["repair"],            True,  True),
     "update":  (["update"],            True,  True),
+    # Any module in lib/services, installed or not, so the service check below
+    # is the module list and not the installed list. remove never passes
+    # --delete-data: deleting data is a decision made at a terminal.
+    "add":     (["add"],               True,  True),
+    "remove":  (["remove"],            True,  True),
     # One press: CoreX itself, then every service. Separate from "update"
     # because a version CoreX pins only reaches a service after the
     # repository is updated, so the order is the whole point.
@@ -137,7 +142,8 @@ ACTIONS = {
     "doctor":        (["doctor"],        False, True),
 }
 # Actions that change the system, and so are announced when they finish.
-MUTATING = {"start", "stop", "restart", "repair", "update", "cleanup"}
+MUTATING = {"start", "stop", "restart", "repair", "update", "cleanup",
+            "add", "remove"}
 
 # Powering the machine is not a corex-manage subcommand, so it gets its own
 # branch rather than a row in ACTIONS. Two things follow from that separation.
@@ -193,7 +199,7 @@ def maint_tasks():
 # full run on this box pulls for twenty or more of them, so it gets more room
 # than a single service update.
 JOB_TIMEOUT = {"update": 1800, "update-everything": 3600,
-               "repair": 900, "cleanup": 900}
+               "repair": 900, "cleanup": 900, "add": 1800, "remove": 600}
 DEFAULT_TIMEOUT = 300
 MAX_JOB_HISTORY = 60
 
@@ -232,6 +238,8 @@ def valid_service(name, action):
         return True
     if not name or not cc.SERVICE_RE.match(name):
         return False
+    if action in ("add", "remove") and ":" in name:
+        return False
     return name.split(":", 1)[0] in SERVICES
 
 
@@ -240,6 +248,8 @@ def build_argv(action, service):
     argv = ["bash", MANAGE] + list(args)
     if needs_service:
         argv.append("--all" if service == "all" else service)
+    if action == "remove":
+        argv.append("--yes")
     return argv
 
 
@@ -655,6 +665,61 @@ def handle_maintenance(req):
             "message": "%s started" % task}
 
 
+def handle_maintenance_set(req, conf=None):
+    """Change one task's schedule: enabled, interval in hours, clock hour.
+
+    maintenance.conf is sourced by root, so a value is never copied from the
+    request: each is matched against an enum or a number range and the agent
+    writes the whole line itself. A line that is not there is appended.
+    """
+    conf = conf or MAINT_CONF
+    task = str(req.get("task", "") or "")
+    if task not in maint_tasks():
+        return {"ok": False, "error": "unknown task"}
+    key = "MAINTENANCE_%s_" % task.upper().replace("-", "_")
+    new = {}
+    if "enabled" in req:
+        if req["enabled"] not in (True, False):
+            return {"ok": False, "error": "enabled is true or false"}
+        new[key + "ENABLED"] = "true" if req["enabled"] else "false"
+    if "interval_h" in req:
+        v = req["interval_h"]
+        if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 8760:
+            return {"ok": False, "error": "the interval is 1 to 8760 hours"}
+        new[key + "INTERVAL_H"] = str(v)
+    if "hour" in req:
+        v = req["hour"]
+        if v != "*" and (isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 23):
+            return {"ok": False, "error": "the hour is 0 to 23, or * for any hour"}
+        new[key + "HOUR"] = str(v)
+    if not new:
+        return {"ok": False, "error": "nothing to change"}
+    try:
+        with open(conf, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        st = os.stat(conf)
+    except OSError as exc:
+        return {"ok": False, "error": "cannot read %s: %s" % (conf, exc.strerror)}
+    left = dict(new)
+    for i, line in enumerate(lines):
+        name = line.split("=", 1)[0].strip()
+        if name in left:
+            lines[i] = "%s=%s" % (name, left.pop(name))
+    lines += ["%s=%s" % kv for kv in left.items()]
+    tmp = conf + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    os.chmod(tmp, st.st_mode & 0o7777)
+    try:
+        os.chown(tmp, st.st_uid, st.st_gid)
+    except OSError:
+        pass                                       # not root in tests
+    os.replace(tmp, conf)
+    detail = ", ".join("%s=%s" % (k[len(key):].lower(), v) for k, v in new.items())
+    cl.event("setting", "maintenance " + task, "changed", actor=_actor(req), detail=detail)
+    return {"ok": True, "output": "%s: %s" % (task, detail)}
+
+
 # ── I/O guard settings ──────────────────────────────────────────────────────
 
 # The dashboard's settings for the guard that reboots on a stuck system disk.
@@ -790,19 +855,31 @@ def handle_power(mode, req):
 FOLD_EVERY = 60
 
 
+def _cached_updates():
+    """The update cache with each service's policy. Never asks a registry."""
+    import corex_updates as up
+    out = {}
+    for svc, row in (up._read_cache().get("services") or {}).items():
+        if isinstance(row, dict):
+            out[svc] = dict(row, policy=up.update_policy(svc))
+    return out
+
+
 def _fold_loop():
     """Fold the box's signals into the findings ledger once a minute.
 
     It runs whether or not anyone is looking, so a finding's first_seen is
     when the problem started and not when the page was next opened. SMART and
-    dpkg are slow and change slowly, so they are read every tenth pass.
+    dpkg are slow and change slowly, and the update cache changes at most
+    every few hours, so those are read every tenth pass.
     """
     slow = {}
     n = 0
     while True:
         try:
             if n % 10 == 0:
-                slow = {"smart": cm.smart(), "dpkg": cm.dpkg_clean()}
+                slow = {"smart": cm.smart(), "dpkg": cm.dpkg_clean(),
+                        "updates": _cached_updates()}
             temp, _ = cm.cpu_temp()
             m = dict(slow, cpu={"temp_c": temp}, thermal=cm.thermal_state(),
                      monitors=cm.kuma_monitors(), disks=cm.disks(),
@@ -930,6 +1007,9 @@ def handle(req):
 
     if action == "io-guard-set":
         return handle_io_guard_set(req)
+
+    if action == "maintenance-set":
+        return handle_maintenance_set(req)
 
     if action not in ACTIONS:
         return {"ok": False, "error": "unknown action"}

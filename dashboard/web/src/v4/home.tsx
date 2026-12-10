@@ -200,14 +200,14 @@ function Numbers({ ctx }: { ctx: Ctx }) {
       value: temp == null ? "-" : `${temp.toFixed(1)} C`,
       limit: `warns at ${warnAt} C`,
       tone: temp == null ? "idle" : temp >= (m?.thermal.shed_c ?? 85) ? "bad" : temp >= warnAt ? "warn" : "ok",
-      to: "machine/live",
+      to: "machine",
     },
     {
       label: "Memory available",
       value: memTotal ? bytes(memFree * 1048576) : "-",
       limit: memTotal ? `of ${bytes(memTotal * 1048576)}` : "not reported",
       tone: !memTotal ? "idle" : memFree / memTotal < 0.1 ? "bad" : memFree / memTotal < 0.2 ? "warn" : "ok",
-      to: "machine/live",
+      to: "machine",
     },
     {
       label: data ? `${data.label} free` : "Disk free",

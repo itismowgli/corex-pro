@@ -1,6 +1,6 @@
 # Dashboard v4
 
-Status: delivery stages 1 and 2 are built (2026-12-10). The new layout is opt-in beside the classic one. Machine and Settings still show the classic sections, and the service pane has no Metrics tab yet.
+Status: delivery stages 1 to 5 are built (2026-12-10). The new layout is the default and the classic one is a click away. The classic sections still render inside Machine and Settings, and are removed once the new places have replaced them on the box. Pins in the modules still move only with a CoreX update.
 
 The dashboard is rebuilt around one question: is the box fine, and if not, what do I press. Ten sections become five places. Every number on screen carries its limit or a reason to be there. Every action is recorded with who started it. Updates and disk cleanup stop being decisions the owner makes and become things the box does, reports, and undoes when they go wrong.
 
@@ -84,8 +84,8 @@ Each module declares an update policy once, written by whoever maintains the mod
 
 | Policy | What the box does | Examples |
 |---|---|---|
-| automatic | Applies new patch and minor releases at night | Vaultwarden, Jellyfin, Traefik, AdGuard, Uptime Kuma, n8n |
-| automatic with backup | Takes a Restic snapshot of that service's data first, then applies | Nextcloud within a major, Immich within a minor |
+| automatic | Applies new patch and minor releases at night | Vaultwarden, Traefik, AdGuard, CrowdSec |
+| automatic with backup | Takes a Restic snapshot of that service's data first, then applies | Nextcloud within a major, Immich within a minor, Jellyfin, n8n and Portainer, whose migrations do not run backwards |
 | one step at a time | Opens a finding with one button, because the upgrade runs a migration that cannot be skipped or undone | Nextcloud 34 to 35, PostgreSQL majors, Immich with its paired database (gotcha #79) |
 
 Every automatic update runs the same way. The box pulls the new image, recreates the service, and watches its health check and Kuma for ten minutes. If either fails, it puts the previous image back on its own and opens a finding with the log lines that explain why. Every update, success or rollback, is an Activity entry.

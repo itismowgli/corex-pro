@@ -1057,7 +1057,7 @@ _repair_body() {
     echo "$body" | grep -q 'ufw_revoke'
     # And it must run after destroy, not before.
     local d r
-    d=$(echo "$body" | grep -n '"destroy"' | head -1 | cut -d: -f1)
+    d=$(echo "$body" | grep -n '_destroy" ||' | head -1 | cut -d: -f1)
     r=$(echo "$body" | grep -n 'ufw_revoke' | head -1 | cut -d: -f1)
     [ "$d" -lt "$r" ]
 }

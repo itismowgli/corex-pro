@@ -830,6 +830,12 @@ SERVICE_NEEDS_DOMAIN=true          # false = works in local-only mode too.
                                    # module either deploys where it cannot
                                    # answer, or is unreachable where it could
 SERVICE_NEEDS_EMAIL=false
+SERVICE_UPDATE_POLICY="auto"       # auto: the nightly run updates it and rolls back on failure.
+                                   # backup-first: a Restic snapshot, then as auto.
+                                   # manual: only a person updates it; a finding is opened
+                                   # when a new version exists. Undeclared means manual.
+                                   # Anything with a paired database version, or an image
+                                   # that runs a migration that cannot be undone, is not auto
 SERVICE_RAM_MB=512
 SERVICE_DISK_GB=5
 SERVICE_DESCRIPTION="Run your own Git server. Push code, manage repos, CI/CD — fully private."

@@ -50,3 +50,18 @@ setup() {
     LAST=0
     refute due backup
 }
+
+@test "cleanup runs early when a disk is low, but not within six hours of the last run" {
+    MAINTENANCE_CLEANUP_ENABLED=true
+    MAINTENANCE_CLEANUP_INTERVAL_H=168
+    MAINTENANCE_CLEANUP_HOUR=5
+    HOUR=14
+    disk_low() { return 0; }
+    LAST=$(( NOW - 7 * 3600 ))
+    due cleanup
+    LAST=$(( NOW - 5 * 3600 ))
+    refute due cleanup
+    disk_low() { return 1; }
+    LAST=$(( NOW - 7 * 3600 ))
+    refute due cleanup
+}

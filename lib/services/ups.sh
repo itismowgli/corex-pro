@@ -18,6 +18,7 @@ SERVICE_NAME="ups"
 SERVICE_LABEL="UPS Monitoring — graceful shutdown on power loss (NUT)"
 SERVICE_CATEGORY="monitoring"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="manual"
 SERVICE_NEEDS_DOMAIN=false
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=32

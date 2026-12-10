@@ -214,6 +214,21 @@ def _repo_root():
 REPO_ROOT = _repo_root()
 
 
+def update_policy(service):
+    """The SERVICE_UPDATE_POLICY a module declares: auto, backup-first or
+    manual. A module that declares nothing, or is missing, is manual."""
+    try:
+        with open(os.path.join(REPO_ROOT, "lib", "services", service + ".sh"),
+                  encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                m = re.match(r'SERVICE_UPDATE_POLICY="([a-z-]+)"', line)
+                if m and m.group(1) in ("auto", "backup-first"):
+                    return m.group(1)
+    except OSError:
+        pass
+    return "manual"
+
+
 def _version_tuple(tag):
     """(1, 2, 3) from v1.2.3, or None when it is not a plain version."""
     m = _SEMVER.match(tag or "")

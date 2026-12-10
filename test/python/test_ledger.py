@@ -61,6 +61,27 @@ class LedgerTests(unittest.TestCase):
         ids = [s[0] for s in cl.signals(m, now=now)]
         self.assertEqual(ids, ["thermal:cpu", "thermal:immich", "kuma:Vault", "disk:/", "watchdog:memory"])
 
+    def test_a_manual_service_with_a_new_version_opens_a_finding(self):
+        m = {"updates": {
+            "ai": {"policy": "manual", "state": "update", "images": [{"newer": "0.9.1"}]},
+            "monitoring": {"policy": "manual", "state": "newer-release", "images": []},
+            "n8n": {"policy": "auto", "state": "update", "images": []},
+            "coolify": {"policy": "manual", "state": "current", "images": []},
+            "traefik": {"policy": "manual", "state": "held", "images": []},
+        }}
+        self.assertEqual(cl.signals(m), [
+            ("update:ai", "A new version needs you to start it: 0.9.1", "Update"),
+            ("update:monitoring", "A new version needs you to start it", "Update"),
+        ])
+
+    def test_update_policy_is_read_from_the_module(self):
+        up = importlib.import_module("corex_updates")
+        up.REPO_ROOT = str(ROOT)
+        self.assertEqual(up.update_policy("vaultwarden"), "auto")
+        self.assertEqual(up.update_policy("nextcloud"), "backup-first")
+        self.assertEqual(up.update_policy("ai"), "manual")
+        self.assertEqual(up.update_policy("nonexistent"), "manual")
+
     def test_job_history_survives_a_restart_and_is_bounded(self):
         for i in range(cl.JOBS_KEEP + 5):
             cl.save_job("j%d" % i, {"action": "restart", "actor": "parth", "output": "x" * 30000}, path=self.jobs)

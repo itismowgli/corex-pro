@@ -14,6 +14,7 @@ SERVICE_NAME="stalwart"
 SERVICE_LABEL="Stalwart Mail — Email Server (replaces Gmail / Fastmail)"
 SERVICE_CATEGORY="communication"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="backup-first"
 SERVICE_NEEDS_DOMAIN=true
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=512

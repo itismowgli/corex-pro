@@ -32,6 +32,7 @@ SERVICE_NAME="authelia"
 SERVICE_LABEL="Authelia — Shared sign-in with two-factor"
 SERVICE_CATEGORY="security"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="backup-first"
 SERVICE_NEEDS_DOMAIN=true
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=128

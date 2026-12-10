@@ -206,12 +206,13 @@ sudo bash corex.sh nuke                 # uninstall
 sudo bash corex-manage.sh status        # what is running, and how it is doing
 sudo bash corex-manage.sh list          # every available service
 sudo bash corex-manage.sh add <svc>     # install one
-sudo bash corex-manage.sh remove <svc>  # remove one, asks about the data
+sudo bash corex-manage.sh remove <svc>  # remove one, asks about the data; --yes skips the questions, --delete-data also deletes the data (needs a backup from the last 26 hours)
 sudo bash corex-manage.sh update --all  # pull new images for everything
 sudo bash corex-manage.sh repair <svc>  # regenerate config and recreate
 sudo bash corex-manage.sh health        # host hardware: temperature, SMART, dpkg
 sudo bash corex-manage.sh security      # audit host hardening, or apply it
 sudo bash corex-manage.sh storage       # disk usage by service
+sudo bash corex-manage.sh auto-update    # apply new images where the module allows it, roll back on failure
 sudo bash corex-manage.sh cleanup       # reclaim space safely
 sudo bash corex-manage.sh os-upgrade    # supervised OS upgrade with safety gates
 sudo bash corex-manage.sh mail-setup    # configure Nextcloud outbound email

@@ -13,6 +13,7 @@ SERVICE_NAME="monitoring"
 SERVICE_LABEL="Monitoring Stack — Uptime Kuma + Grafana + Prometheus"
 SERVICE_CATEGORY="monitoring"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="manual"
 SERVICE_NEEDS_DOMAIN=true
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=1024

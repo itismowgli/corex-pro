@@ -12,6 +12,7 @@ SERVICE_NAME="n8n"
 SERVICE_LABEL="n8n — Workflow Automation (replaces Zapier / Make)"
 SERVICE_CATEGORY="productivity"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="backup-first"
 SERVICE_NEEDS_DOMAIN=true
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=512

@@ -9,6 +9,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 ## [Unreleased]
 
 ### Added
+- **Updates apply themselves where the module allows it.** Each service module
+  now declares `SERVICE_UPDATE_POLICY` as `auto`, `backup-first` or `manual`,
+  and a module that declares nothing is manual. A new nightly `autoupdate`
+  task (`corex manage auto-update [--dry-run]`) updates the enabled services
+  marked auto or backup-first when a new image exists. Backup-first services
+  get a Restic backup run first and are skipped if it fails. After each update
+  the box watches the service for ten minutes. A service that was not healthy
+  before is left alone. A crash or a restart fails the update at once, and a
+  service still not healthy when the ten minutes end fails it too. Either way
+  the previous compose file and images go back, the service is recreated,
+  and the last 20 log lines of the failing container are reported. If an old
+  image was already pruned, the event says `rollback-failed` rather than
+  claiming the rollback worked. Each result is one line in `events.log`.
+  Jellyfin, n8n and Portainer migrate their databases on start and cannot run
+  backwards, so they are backup-first. A tag that has stopped moving is not
+  updated, because a pull would change nothing. Pinned tags still move only
+  with a CoreX update. A manual-policy service with a new version opens an
+  `update:<service>` finding on Home.
+- **Cleanup also runs when a disk is low.** If the Docker disk or the data SSD
+  is under the watchdog free-space floors, the hourly runner runs cleanup,
+  at most once every six hours. Each run writes how much each disk gained to
+  `events.log`. Existing installs keep their saved hours, so cleanup and
+  automatic updates may both be due at 04:00 and run in consecutive hours.
+- **The new dashboard layout is the default, and covers every section.**
+  Machine opens on Now: two hours of CPU temperature on a real axis with
+  dashed lines at the warning and shed temperatures, shading where the CPU
+  ceiling was lowered, the load per core under it on the same time axis, the
+  disks against their size with a cleanup preview, and short lists for memory,
+  hardware and network. Settings gains Power, with the power controls and the
+  stuck-disk guard, and each maintenance task's schedule can be changed in
+  place behind the same step-up as power. A service gets a Metrics tab with
+  two hours of CPU and memory summed over its containers, an Install button
+  in Not installed, and Remove, which keeps the service's data and asks for
+  step-up. On a phone the places are a bottom bar. The classic layout is one
+  click away at the foot of the sidebar.
 - **A new dashboard layout to try, beside the classic one.** "Try the new
   layout" at the foot of the sidebar opens five places instead of ten
   sections, and "Back to the classic layout" returns. Both share one set of
@@ -57,6 +92,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 - **`doctor` no longer reports the AI stack unhealthy when Open WebUI is switched
   off.** The status check required every container. It now judges only the
   components meant to be running, the way the monitoring module does.
+- **Removing, adding and LAN setup no longer fail quietly.** `remove` takes
+  `--yes` and `--delete-data`, and without a terminal it refuses unless
+  `--yes` is given. `--delete-data` refuses unless a backup succeeded in the
+  last 26 hours, and says how to run one. A module with no destroy function,
+  or a data directory that cannot be deleted, now fails with a non-zero exit
+  instead of reporting a removal that did not happen. A failed `add` stops its
+  containers, revokes its firewall rules, removes the empty directories it
+  created and leaves the service marked not installed. `lan-setup` saves the
+  current AdGuard rules under `/var/lib/corex/` before replacing them and
+  puts them back if the replacement fails.
+- **Uptime Kuma no longer reports a LAN-only service as down.** Its checks
+  for a router on the LAN-only list accept 403, and `lan-only add` and
+  `remove` update the checks at once.
+- The I/O guard log is rotated weekly, keeping eight.
+- The agent can run `add` and `remove` as recorded jobs. `remove` from the
+  agent never deletes data.
 
 ---
 

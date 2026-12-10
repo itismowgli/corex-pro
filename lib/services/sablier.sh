@@ -4,6 +4,7 @@ SERVICE_NAME="sablier"
 SERVICE_LABEL="Sablier — On-demand Services"
 SERVICE_CATEGORY="core"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="manual"
 # Infrastructure for `corex manage cold`; it is installed automatically when
 # needed and should not appear in setup profiles or the custom-service list.
 SERVICE_HIDDEN=true

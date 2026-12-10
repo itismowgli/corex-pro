@@ -16,6 +16,7 @@ SERVICE_NAME="coolify"
 SERVICE_LABEL="Coolify — Web Hosting PaaS (replaces Vercel / Netlify)"
 SERVICE_CATEGORY="productivity"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="manual"
 SERVICE_NEEDS_DOMAIN=false
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=1024

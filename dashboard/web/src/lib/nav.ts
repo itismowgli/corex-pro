@@ -79,7 +79,7 @@ const V4_GROUPS: NavGroup[] = [
       { id: "v4/services", label: "Services", icon: ServerIcon, hint: "Every service, its state, updates and logs" },
       { id: "v4/machine", label: "Machine", icon: MonitorIcon, hint: "Temperature, load, disks, network and power" },
       { id: "v4/activity", label: "Activity", icon: ActivityIcon, hint: "Everything that happened, and who started it" },
-      { id: "v4/settings", label: "Settings", icon: SettingsIcon, hint: "Maintenance schedule and your account" },
+      { id: "v4/settings", label: "Settings", icon: SettingsIcon, hint: "Maintenance schedule, power, the disk guard and your account" },
     ],
   },
 ]
@@ -95,6 +95,7 @@ export const V4_SUBVIEWS: Record<string, { id: string; label: string; legacy: st
     { id: "updates", label: "Updates", legacy: "updates" },
   ],
   machine: [
+    { id: "now", label: "Now", legacy: "v4machine" },
     { id: "live", label: "Live", legacy: "overview" },
     { id: "health", label: "Health", legacy: "health" },
     { id: "storage", label: "Storage", legacy: "storage" },
@@ -103,6 +104,7 @@ export const V4_SUBVIEWS: Record<string, { id: string; label: string; legacy: st
   ],
   settings: [
     { id: "maintenance", label: "Maintenance", legacy: "maintenance" },
+    { id: "power", label: "Power", legacy: "v4power" },
     { id: "account", label: "Account", legacy: "account" },
   ],
 }

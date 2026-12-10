@@ -13,6 +13,7 @@ SERVICE_NAME="vaultwarden"
 SERVICE_LABEL="Vaultwarden — Password Manager (replaces 1Password / Bitwarden)"
 SERVICE_CATEGORY="security"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="auto"
 SERVICE_NEEDS_DOMAIN=true
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=128

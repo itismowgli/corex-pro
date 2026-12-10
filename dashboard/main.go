@@ -276,6 +276,10 @@ func main() {
 	// The disk guard decides when the machine reboots itself, so changing it
 	// asks for the same proof a reboot does.
 	api.Handle("/api/io-guard", requireElevated(http.HandlerFunc(ioGuardHandler)))
+	// The schedule decides when backups and upgrades run, so it asks too.
+	api.Handle("/api/maintenance-schedule", requireElevated(http.HandlerFunc(maintenanceScheduleHandler)))
+	api.HandleFunc("/api/service-series/", serviceSeriesHandler)
+	go sampleServiceSeries()
 
 	mux := http.NewServeMux()
 	// Signing in, and the account pages, which have to be reachable before
@@ -1142,15 +1146,20 @@ func serviceActionHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	svcName, action := parts[0], parts[1]
 
-	// Only known service names, and only the agent's own whitelist. Anything
-	// destructive is absent from both: remove, replace and migrate stay on
+	// Only known service names, and only the agent's own whitelist. Remove
+	// keeps the service's data (the agent never passes --delete-data) and asks
+	// for step-up like power does; replace, migrate and deleting data stay on
 	// SSH, so a stolen session cannot destroy data.
 	if _, ok := serviceLabels[svcName]; !ok {
 		writeErr(w, http.StatusBadRequest, "unknown service: "+svcName)
 		return
 	}
 	switch action {
-	case "start", "stop", "restart", "repair", "update":
+	case "start", "stop", "restart", "repair", "update", "add":
+	case "remove":
+		if !elevatedOrRefuse(w, r) {
+			return
+		}
 	default:
 		writeErr(w, http.StatusBadRequest, "unknown action: "+action)
 		return
@@ -1266,6 +1275,63 @@ func maintenanceHandler(w http.ResponseWriter, r *http.Request) {
 		job.State = "running"
 	}
 	writeJSON(w, http.StatusOK, job)
+}
+
+// maintenanceScheduleHandler serves POST /api/maintenance-schedule, which
+// changes one task's enabled flag, interval or clock hour. The agent checks
+// every value again and writes the whole config line itself, because root
+// sources that file.
+func maintenanceScheduleHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var body struct {
+		Task      string           `json:"task"`
+		Enabled   *bool            `json:"enabled"`
+		IntervalH *int             `json:"interval_h"`
+		Hour      *json.RawMessage `json:"hour"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*1024))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil || !maintenanceTaskName.MatchString(body.Task) {
+		writeErr(w, http.StatusBadRequest, "malformed schedule")
+		return
+	}
+	req := map[string]interface{}{"action": "maintenance-set", "task": body.Task, "actor": actorOf(r)}
+	if body.Enabled != nil {
+		req["enabled"] = *body.Enabled
+	}
+	if body.IntervalH != nil {
+		if *body.IntervalH < 1 || *body.IntervalH > 8760 {
+			writeErr(w, http.StatusBadRequest, "the interval is 1 to 8760 hours")
+			return
+		}
+		req["interval_h"] = *body.IntervalH
+	}
+	if body.Hour != nil {
+		var h int
+		var star string
+		switch {
+		case json.Unmarshal(*body.Hour, &h) == nil && h >= 0 && h <= 23:
+			req["hour"] = h
+		case json.Unmarshal(*body.Hour, &star) == nil && star == "*":
+			req["hour"] = "*"
+		default:
+			writeErr(w, http.StatusBadRequest, "the hour is 0 to 23, or *")
+			return
+		}
+	}
+	res, err := agentCall(req, 30*time.Second)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if !agentOK(res) {
+		writeErr(w, http.StatusConflict, agentString(res, "error"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "output": agentString(res, "output")})
 }
 
 // powerHandler serves POST /api/power/reboot and /api/power/shutdown.

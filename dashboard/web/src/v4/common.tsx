@@ -18,7 +18,7 @@ export type Ctx = {
   eventsError: string | null
   locked: boolean
   busy: string | null
-  runService: (svc: Service, action: ServiceAction) => void
+  runService: (svc: Pick<Service, "name" | "label">, action: ServiceAction) => void
   runBox: (action: string) => void
   openLogs: (svc: Service) => void
   openJob: (id: string) => Promise<Job>

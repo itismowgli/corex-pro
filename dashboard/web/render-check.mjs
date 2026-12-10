@@ -39,7 +39,8 @@ const bundle = fs.readFileSync(entryPath, "utf8")
 const TABS = ["overview", "services", "health", "storage", "network", "catalogue", "updates", "maintenance", "system", "account",
   // The v4 layout: its three new places, a service pane, and one classic
   // section hosted in each of the other places.
-  "v4/home", "v4/services", "v4/services/nextcloud", "v4/activity", "v4/machine/storage", "v4/settings/maintenance", "v4/services/updates"]
+  "v4/home", "v4/services", "v4/services/nextcloud", "v4/activity", "v4/machine/storage", "v4/settings/maintenance", "v4/services/updates",
+  "v4/machine", "v4/settings/power"]
 
 // The names as they appear in the sidebar. Not derived from TABS: a check
 // that computes its expectation the same way the code does agrees with the
@@ -128,7 +129,9 @@ const EXPECT = {
   "v4/activity": "repair nextcloud failed",
   // A classic section inside a v4 place still renders its own data.
   "v4/machine/storage": "too new to remove",
-  "v4/settings/maintenance": "Never run",
+  "v4/settings/maintenance": "Save schedule",
+  "v4/machine": "sheds 85 C",
+  "v4/settings/power": "Getting it back on",
   "v4/services/updates": "Update everything",
   system: "enp2s0",
   // The disk guard reads its fixture: a live stall, and the restart it did.

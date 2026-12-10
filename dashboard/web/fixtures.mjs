@@ -112,7 +112,7 @@ export const METRICS = {
   },
   service_sizes: [{ name: "immich", bytes: 41000000000 }, { name: "nextcloud", bytes: 9000000000 }],
   series: Array.from({ length: 60 }, (_, i) => ({
-    t: "2026-09-03T23:00:00+05:30",
+    t: new Date(Date.parse("2026-09-03T22:40:00+05:30") + i * 20_000).toISOString(),
     temp: 62 + (i % 12),
     load: 0.2 + (i % 5) / 10,
     mem_used_mb: 4600 + i,

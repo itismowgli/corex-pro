@@ -36,8 +36,9 @@ MAINT_LOG=/var/log/corex-maintenance.log
 # call to make.
 MAINT_TASKS=(
     "backup|Backup|Restic snapshot of every service's data and compose file, then prune and spot-check.|true|24|3"
-    "cleanup|Docker cleanup|Remove images and build cache nothing is using. This is the disk that fills first.|true|168|4"
-    "timemachine|Time Machine check|Confirm the share is being written to and the container is not restart-looping.|true|168|5"
+    "autoupdate|Automatic updates|Apply new images to services whose module allows it, watch each for ten minutes and roll back on failure.|true|24|4"
+    "cleanup|Docker cleanup|Remove images and build cache nothing is using. Also runs early when a disk is below its free-space floor.|true|168|5"
+    "timemachine|Time Machine check|Confirm the share is being written to and the container is not restart-looping.|true|168|6"
     "os-upgrade|OS packages|Supervised apt upgrade, including the kernel packages unattended-upgrades is told to leave alone.|false|720|4"
     "updates|Check for updates|Ask the registries what is newer, so the dashboard already knows when you open it.|true|6|*"
 )
@@ -295,6 +296,25 @@ PYEOF
 
 # ── Is it due ───────────────────────────────────────────────────────────────
 
+# Whether the Docker data-root disk or the data SSD has less free than the
+# watchdog floors, read from the same file the watchdog uses.
+disk_low() {
+    local os_floor ssd_floor root path floor used
+    os_floor="$(sed -n 's/^WATCHDOG_OS_FREE_PCT=//p' /etc/corex/watchdog.conf 2>/dev/null | tail -1)"
+    ssd_floor="$(sed -n 's/^WATCHDOG_SSD_FREE_PCT=//p' /etc/corex/watchdog.conf 2>/dev/null | tail -1)"
+    [[ "$os_floor" =~ ^[0-9]+$ ]] || os_floor=10
+    [[ "$ssd_floor" =~ ^[0-9]+$ ]] || ssd_floor=15
+    root="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)"
+    for path in "${root:-/var/lib/docker}:${os_floor}" "/mnt/corex-data:${ssd_floor}"; do
+        floor="${path##*:}"; path="${path%:*}"
+        [[ -d "$path" ]] || continue
+        used="$(df --output=pcent "$path" 2>/dev/null | tail -1 | tr -dc '0-9')"
+        [[ -n "$used" ]] || continue
+        (( 100 - used < floor )) && return 0
+    done
+    return 1
+}
+
 due() {
     local task="$1" key interval hour last now elapsed
     key="${task^^}"; key="${key//-/_}"
@@ -307,6 +327,11 @@ due() {
     last="$(state_get_last "$task")"
     now="$(date +%s)"
     elapsed=$(( now - last ))
+    # Cleanup is also due whenever a disk is under its free-space floor, but
+    # at most every six hours so a disk that stays full does not prune hourly.
+    if [[ "$task" == "cleanup" ]] && (( elapsed >= 6 * 3600 )) && disk_low; then
+        return 0
+    fi
     # "*" means any hour: a task cheap enough to run whenever its interval has
     # elapsed does not want a time of day, and pinning one to an hour makes a
     # six hourly task run once a day.
@@ -388,9 +413,44 @@ except Exception:
     echo "latest snapshot ${latest}"
 }
 
+# Free bytes on the Docker data-root disk and the data SSD before and after,
+# so the history can say how much a run gave back. The cleanup command only
+# removes what can be rebuilt: unused images, build cache, networks, the
+# journal past its cap, the apt cache and old rotated logs.
 task_cleanup() {
     [[ -x "$MANAGE" ]] || { echo "cannot find corex-manage.sh"; return 1; }
+    local after rc i
+    local paths=("$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)" /mnt/corex-data)
+    [[ -n "${paths[0]}" ]] || paths[0]=/var/lib/docker
+    local -a b=()
+    for i in 0 1; do
+        b[i]="$(df -B1 --output=avail "${paths[i]}" 2>/dev/null | tail -1 | tr -dc '0-9')"
+    done
     nice -n 19 bash "$MANAGE" cleanup 2>&1 | tail -20
+    rc=${PIPESTATUS[0]}
+    for i in 0 1; do
+        after="$(df -B1 --output=avail "${paths[i]}" 2>/dev/null | tail -1 | tr -dc '0-9')"
+        [[ -n "${b[i]}" && -n "$after" ]] || continue
+        python3 - "${paths[i]}" "${b[i]}" "$after" "$( ((rc == 0)) && echo ok || echo failed)" <<'PYEOF' 2>/dev/null || true
+import sys
+sys.path.insert(0, "/usr/local/lib/corex")
+try:
+    import corex_ledger as cl
+    path, before, after = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    freed = max(0, after - before) / 1e9
+    cl.event("cleanup", path, sys.argv[4], actor="schedule", detail="freed %.1f GB" % freed)
+except Exception:
+    pass
+PYEOF
+    done
+    return "$rc"
+}
+
+# Applies new images to the services whose module declares an update policy of
+# auto or backup-first, with a health watch and rollback (corex-manage.sh).
+task_autoupdate() {
+    [[ -x "$MANAGE" ]] || { echo "cannot find corex-manage.sh"; return 1; }
+    nice -n 19 bash "$MANAGE" auto-update 2>&1 | tail -30
 }
 
 # Time Machine has no HTTP endpoint and no Kuma monitor, and it once
@@ -557,7 +617,7 @@ run_governed() {
 
 # ── Run whatever is due ─────────────────────────────────────────────────────
 
-TASKS="backup cleanup timemachine os-upgrade updates"
+TASKS="backup autoupdate cleanup timemachine os-upgrade updates"
 if [[ $# -gt 0 ]]; then
     # A named task runs whether or not it is due. This is what
     # `corex manage maintenance run <task>` uses.

@@ -47,6 +47,25 @@ IGEOF
     chmod 644 "$IO_GUARD_CONF"
 }
 
+# The guard appends a line per event and keeps the file open, so it is
+# truncated in place. The log sits on the data disk, owned by root.
+_io_guard_logrotate() {
+    cat > /etc/logrotate.d/corex-io-guard << LREOF
+/mnt/corex-data/io-guard.log
+{
+    su root root
+    weekly
+    rotate 8
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}
+LREOF
+    chmod 0644 /etc/logrotate.d/corex-io-guard
+}
+
 io_guard_install() {
     local src
     src="$(dirname "${BASH_SOURCE[0]}")/../agent/corex-io-guard.py"
@@ -61,6 +80,7 @@ io_guard_install() {
         log_success "Wrote ${IO_GUARD_CONF}"
     fi
     install -m 0755 "$src" "$IO_GUARD_BIN"
+    _io_guard_logrotate
     # corex_common supplies the Telegram credentials; the agent installs it,
     # and the guard runs without notifications when it is absent.
     [[ -f /usr/local/lib/corex/corex_common.py ]] || \

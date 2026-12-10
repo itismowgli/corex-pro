@@ -57,6 +57,7 @@ SERVICE_NAME="jellyfin"
 SERVICE_LABEL="Jellyfin — Media Server (replaces Plex / Netflix)"
 SERVICE_CATEGORY="productivity"
 SERVICE_REQUIRED=false
+SERVICE_UPDATE_POLICY="backup-first"
 SERVICE_NEEDS_DOMAIN=true
 SERVICE_NEEDS_EMAIL=false
 SERVICE_RAM_MB=1024
